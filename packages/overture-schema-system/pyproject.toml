@@ -35,3 +35,4 @@ module-name = "overture.schema.system"
 
 [project.entry-points."overture.tag_providers"]
 feature = "overture.schema.system.discovery.tag_providers:feature_provider"
+extension = "overture.schema.system.discovery.tag_providers:extension_provider"
