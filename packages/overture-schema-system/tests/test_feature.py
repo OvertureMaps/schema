@@ -455,7 +455,7 @@ class TestSerializeModel:
         "feature,expect",
         [
             (
-                Feature(geometry=Geometry.from_wkt("POINT(1 2)")),  # type: ignore[call-arg]
+                Feature(geometry=Geometry.from_wkt("POINT(1 2)")),
                 {
                     "type": "Feature",
                     "geometry": {"type": "Point", "coordinates": [1.0, 2.0]},
@@ -463,7 +463,7 @@ class TestSerializeModel:
                 },
             ),
             (
-                Feature(id="foo", geometry=Geometry.from_wkt("POINT(1 2)")),  # type: ignore[call-arg]
+                Feature(id="foo", geometry=Geometry.from_wkt("POINT(1 2)")),
                 {
                     "type": "Feature",
                     "id": "foo",
@@ -472,7 +472,7 @@ class TestSerializeModel:
                 },
             ),
             (
-                Feature(  # type: ignore[call-arg]
+                Feature(
                     bbox=BBox(0, 1, 0, 2), geometry=Geometry.from_wkt("POINT(1 2)")
                 ),
                 {
@@ -507,13 +507,13 @@ class TestSerializeModel:
         "feature,expect",
         [
             (
-                Feature(geometry=Geometry.from_wkt("POINT(1 2)")),  # type: ignore[call-arg]
+                Feature(geometry=Geometry.from_wkt("POINT(1 2)")),
                 {
                     "geometry": Geometry.from_wkt("POINT(1 2)"),
                 },
             ),
             (
-                Feature(id="foo", geometry=Geometry.from_wkt("POINT(1 2)")),  # type: ignore[call-arg]
+                Feature(id="foo", geometry=Geometry.from_wkt("POINT(1 2)")),
                 {
                     "id": "foo",
                     "geometry": Geometry.from_wkt("POINT(1 2)"),
@@ -522,7 +522,7 @@ class TestSerializeModel:
             (
                 Feature(
                     bbox=BBox(0, 1, 0, 2),
-                    geometry=Geometry.from_wkt("POINT(1 2)"),  # type: ignore[call-arg]
+                    geometry=Geometry.from_wkt("POINT(1 2)"),
                 ),
                 {
                     "bbox": BBox(0, 1, 0, 2),
@@ -587,7 +587,7 @@ class TestValidateModel:
                     "geometry": {"type": "Point", "coordinates": [1.0, 2.0]},
                     "properties": {},
                 },
-                Feature(geometry=Geometry.from_wkt("POINT(1 2)")),  # type: ignore[call-arg]
+                Feature(geometry=Geometry.from_wkt("POINT(1 2)")),
             ),
             (
                 {
@@ -596,7 +596,7 @@ class TestValidateModel:
                     "geometry": {"type": "Point", "coordinates": [1.0, 2.0]},
                     "properties": {},
                 },
-                Feature(id="foo", geometry=Geometry.from_wkt("POINT(1 2)")),  # type: ignore[call-arg]
+                Feature(id="foo", geometry=Geometry.from_wkt("POINT(1 2)")),
             ),
             (
                 {
@@ -607,7 +607,7 @@ class TestValidateModel:
                 },
                 Feature(
                     bbox=BBox(0, 1, 0, 2), geometry=Geometry.from_wkt("POINT(1 2)")
-                ),  # type: ignore[call-arg]
+                ),
             ),
             (
                 {
@@ -631,7 +631,7 @@ class TestValidateModel:
         assert expect == actual
 
     def test_simple_python_feature(self) -> None:
-        expect = Feature(geometry=Geometry.from_wkt("POINT(1 2)"))  # type: ignore[call-arg]
+        expect = Feature(geometry=Geometry.from_wkt("POINT(1 2)"))
         actual = Feature.model_validate(expect)
 
         assert expect == actual
@@ -643,21 +643,21 @@ class TestValidateModel:
                 {
                     "geometry": Geometry.from_wkt("POINT(1 2)"),
                 },
-                Feature(geometry=Geometry.from_wkt("POINT(1 2)")),  # type: ignore[call-arg]
+                Feature(geometry=Geometry.from_wkt("POINT(1 2)")),
             ),
             (
                 {
                     "id": "foo",
                     "geometry": Geometry.from_wkt("POINT(1 2)"),
                 },
-                Feature(id="foo", geometry=Geometry.from_wkt("POINT(1 2)")),  # type: ignore[call-arg]
+                Feature(id="foo", geometry=Geometry.from_wkt("POINT(1 2)")),
             ),
             (
                 {
                     "bbox": BBox(0, 1, 0, 2),
                     "geometry": Geometry.from_wkt("POINT(1 2)"),
                 },
-                Feature(  # type: ignore[call-arg]
+                Feature(
                     bbox=BBox(0, 1, 0, 2), geometry=Geometry.from_wkt("POINT(1 2)")
                 ),
             ),

@@ -456,7 +456,7 @@ def test_feature_json_schema() -> None:
 
 FEATURE_WITH_GEO_JSON: tuple[tuple[OvertureFeature, dict[str, Any]], ...] = (
     (
-        OvertureFeature(  # type: ignore[call-arg]
+        OvertureFeature(
             id="foo",
             theme="bar",
             type="baz",

@@ -8,6 +8,7 @@ from functools import reduce
 from typing import Any, Self
 
 from pydantic import (
+    MISSING,
     BaseModel,
     Discriminator,
     Field,
@@ -195,10 +196,16 @@ class Feature(BaseModel):
     Farmer(type='farmer', name='John Deere')
     """
 
-    id: Omitable[Id] = Field(description="An optional unique ID for the feature")
+    # `Omitable[T]` defaults to `MISSING` already. Type checkers read a field's default only from
+    # its assignment, so both fields repeat it here.
+    id: Omitable[Id] = Field(
+        default=MISSING, description="An optional unique ID for the feature"
+    )
     """An optional unique ID for the feature."""
 
-    bbox: Omitable[BBox] = Field(description="An optional bounding box for the feature")
+    bbox: Omitable[BBox] = Field(
+        default=MISSING, description="An optional bounding box for the feature"
+    )
     """An optional bounding box for the feature."""
 
     geometry: Geometry = Field(description="The feature's geometry")
