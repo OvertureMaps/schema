@@ -2,15 +2,17 @@
 
 from pathlib import PurePosixPath
 
+import pytest
 from codegen_test_support import (
     EMAIL_STR_SPEC,
     HTTP_URL_SPEC,
     STR_TYPE,
+    FeatureWithDict,
     flat_specs_from_discovery,
     lookup_by_name,
     make_union_spec,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, RootModel
 
 import overture.schema.system.geometric as _system_geometric
 import overture.schema.system.numeric as _system_numeric
@@ -34,6 +36,8 @@ from overture.schema.codegen.markdown.path_assignment import (
 from overture.schema.codegen.markdown.pipeline import (
     partition_numeric_and_geometry_types,
 )
+from overture.schema.codegen.spec_discovery import extract_model_spec
+from overture.schema.system.discovery import ModelKey
 
 _NUMERIC_NAMES, _GEOMETRY_NAMES = partition_numeric_and_geometry_types(
     _system_numeric, _system_geometric
@@ -232,3 +236,38 @@ class TestPydanticTypePlacement:
         assert lookup_by_name(registry, "EmailStr") == PurePosixPath(
             "pydantic/networks/email_str.md"
         )
+
+
+class _WrappedFeatureWithDict(RootModel[FeatureWithDict]):
+    """A RootModel over a model registered on its own as well."""
+
+
+class TestDuplicateFeatureIdentity:
+    """Two features with one identity would share a registry entry."""
+
+    def test_model_and_its_rootmodel_wrapper_raise(self) -> None:
+        """A model and a RootModel over it are one identity, so placement raises.
+
+        The model-rooted wrapper extracts as the model's `RecordSpec` under
+        the wrapper's name. Registering both would place two pages under
+        one key, and the second would silently replace the first.
+        """
+        model_specs: list[ModelSpec] = [
+            spec
+            for key, entry in [
+                (_key("FeatureWithDict"), FeatureWithDict),
+                (_key("_WrappedFeatureWithDict"), _WrappedFeatureWithDict),
+            ]
+            if (spec := extract_model_spec(key, entry)) is not None
+        ]
+
+        with pytest.raises(
+            ValueError, match="FeatureWithDict.*_WrappedFeatureWithDict"
+        ):
+            build_placement_registry(model_specs, {}, [], [], "codegen_test_support")
+
+
+def _key(name: str) -> ModelKey:
+    return ModelKey(
+        name=name.lower(), entry_point=f"codegen_test_support:{name}", tags=frozenset()
+    )
