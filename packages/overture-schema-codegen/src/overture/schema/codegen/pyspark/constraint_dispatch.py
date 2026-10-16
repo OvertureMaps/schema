@@ -12,11 +12,21 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, NamedTuple, TypeAlias
 
-from annotated_types import Ge, Gt, Interval, Le, Lt, MultipleOf
+from annotated_types import (
+    BaseMetadata,
+    Ge,
+    GroupedMetadata,
+    Gt,
+    Interval,
+    Le,
+    Lt,
+    MultipleOf,
+)
 from pydantic import Strict
 from pydantic._internal._fields import PydanticMetadata
 
 from overture.schema.system.case import to_snake_case
+from overture.schema.system.field_constraint import FieldConstraint
 from overture.schema.system.field_constraint.collection import UniqueItemsConstraint
 from overture.schema.system.field_constraint.string import (
     JsonPointerConstraint,
@@ -54,6 +64,7 @@ from ..extraction.type_registry import primitive_spark_category
 from ._primitive_fill import PRIMITIVE_FILL_TABLE
 
 __all__ = [
+    "UnsupportedConstraintError",
     "ExpressionDescriptor",
     "FieldEq",
     "ForbidIf",
@@ -293,9 +304,8 @@ def _raw_pattern(constraint: object) -> str | None:
     (e.g. `Sources.license_priority`).
 
     The `PydanticMetadata` check -- not merely a `.pattern` attribute --
-    keeps `dispatch_constraint`'s fallback contract intact: an unrelated future
-    constraint that happens to expose a `.pattern` still raises `TypeError`
-    rather than being silently dispatched as a `check_pattern`. A compiled
+    keeps an unrelated object that happens to expose a `.pattern` from being
+    silently dispatched as a `check_pattern`. A compiled
     pattern carrying an untranslatable flag raises `NotImplementedError` via
     `compiled_pattern_source`.
     """
@@ -375,6 +385,34 @@ _CONSTRAINT_DISPATCH: list[tuple[type | tuple[type, ...], _ConstraintHandler]] =
 ]
 
 
+class UnsupportedConstraintError(TypeError):
+    """A constraint the PySpark target has no expression for.
+
+    The target renders only the constraints `overture-schema-system` defines.
+    A constraint defined elsewhere still validates in Pydantic and still
+    contributes its JSON Schema, but no PySpark check can be generated for it.
+    """
+
+    def __init__(self, constraint: object, kind: str) -> None:
+        cls = type(constraint)
+        super().__init__(
+            f"{cls.__module__}.{cls.__qualname__} is a {kind} the PySpark target "
+            "has no expression for: it renders only the constraints "
+            "overture-schema-system defines"
+        )
+
+
+def _validates(metadata: object) -> bool:
+    """Whether Pydantic validates with this `Annotated` metadata.
+
+    Metadata outside these kinds is documentation as far as Pydantic is
+    concerned, so no check exists to generate or to lose by skipping it.
+    """
+    return isinstance(
+        metadata, (FieldConstraint, BaseMetadata, GroupedMetadata, PydanticMetadata)
+    ) or hasattr(type(metadata), "__get_pydantic_core_schema__")
+
+
 def dispatch_constraint(
     constraint: object,
     *,
@@ -396,12 +434,13 @@ def dispatch_constraint(
     Returns
     -------
     ExpressionDescriptor | None
-        `None` for explicitly skipped constraints (Reference, Strict).
+        `None` for explicitly skipped constraints (Reference, Strict) and for
+        metadata Pydantic does not validate with.
 
     Raises
     ------
-    TypeError
-        For unrecognized constraint types.
+    UnsupportedConstraintError
+        For a constraint that validates in Pydantic but has no expression.
     """
     for key_types, handler in _CONSTRAINT_DISPATCH:
         if isinstance(constraint, key_types):
@@ -417,7 +456,9 @@ def dispatch_constraint(
             args=(normalize_anchor(raw_pattern),),
             label="pattern",
         )
-    raise TypeError(f"Unhandled constraint type: {type(constraint).__name__}")
+    if not _validates(constraint):
+        return None
+    raise UnsupportedConstraintError(constraint, "field constraint")
 
 
 def dispatch_newtype(newtype_name: str) -> tuple[ExpressionDescriptor, ...] | None:
@@ -692,8 +733,8 @@ def dispatch_model_constraint(
 
     Raises
     ------
-    TypeError
-        For unrecognized constraint types.
+    UnsupportedConstraintError
+        For a model constraint `overture-schema-system` does not define.
     """
     match constraint:
         case NoExtraFieldsConstraint():
@@ -740,7 +781,7 @@ def dispatch_model_constraint(
             all_names = tuple(f.name for f in fields)
             return (MinFieldsSet(field_names=all_names, count=constraint.count),)
         case _:
-            raise TypeError(f"Unhandled model constraint: {type(constraint).__name__}")
+            raise UnsupportedConstraintError(constraint, "model constraint")
 
 
 _MODEL_CONSTRAINT_DISPATCH: dict[type[ModelConstraintDescriptor], tuple[str, str]] = {
