@@ -7,5 +7,5 @@ Spatial types for representing geographic features.
 | Type | Description |
 | -----: | ------------- |
 | `Geometry` | GeoJSON geometry value (Point, LineString, Polygon, etc.) |
-| `BBox` | Bounding box as 4 or 6 coordinate values: [west, south, east, north] or [west, south, min-altitude, east, north, max-altitude] |
+| `BBox` | Bounding box as 4 coordinate values: the array `[xmin, ymin, xmax, ymax]` (west, south, east, north), or an object with keys `xmin`, `ymin`, `xmax` and `ymax` |
 | `GeometryType` | Enumeration of geometry types: {{ geometry_types }} |
