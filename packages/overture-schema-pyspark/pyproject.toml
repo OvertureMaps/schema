@@ -18,7 +18,7 @@ maintainers = [
 ]
 name = "overture-schema-pyspark"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 version = "2.1.0"
 
 [project.urls]
