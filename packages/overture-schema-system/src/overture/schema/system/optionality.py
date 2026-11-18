@@ -96,7 +96,9 @@ else:
         {'foo': 'x'}
         """
 
-        def __class_getitem__(cls, item: Any) -> Any:
+        # ANN401: takes and returns a type expression (`Omitable[int]`), which has no
+        # static type narrower than `Any`.
+        def __class_getitem__(cls, item: Any) -> Any:  # noqa: ANN401
             if _has_none(item):
                 raise TypeError(
                     f"`None` not allowed in `{Omitable.__name__}` args, but found `None` in {item}"
@@ -104,7 +106,7 @@ else:
             return Annotated[item | MISSING, Field(default=MISSING)]
 
 
-def _has_none(value: Any) -> bool:
+def _has_none(value: object) -> bool:
     if value is None or value is NoneType:
         return True
     origin = get_origin(value)

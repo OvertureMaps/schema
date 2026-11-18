@@ -94,7 +94,7 @@ class RequireIfConstraint(OptionalFieldGroupConstraint):
         self,
         field_names: list[str] | tuple[str, ...],
         condition: Condition,
-    ):
+    ) -> None:
         super().__init__(None, tuple(field_names))
         self.__set_condition(condition)
 

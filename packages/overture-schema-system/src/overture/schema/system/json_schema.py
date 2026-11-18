@@ -4,7 +4,7 @@ JSON Schemas of Overture-based Pydantic models.
 
 from enum import StrEnum
 from types import UnionType
-from typing import Annotated, Any, Union, cast, get_args, get_origin
+from typing import Annotated, Union, cast, get_args, get_origin
 
 from pydantic import BaseModel, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
@@ -186,7 +186,7 @@ class _Kind(StrEnum):
     UNION = "union"
 
     @staticmethod
-    def of(thing: Any) -> Union["_Kind", None]:
+    def of(thing: object) -> Union["_Kind", None]:
         if isinstance(thing, type) and issubclass(thing, BaseModel):
             return _Kind.BASE_MODEL
         else:
@@ -199,7 +199,7 @@ class _Kind(StrEnum):
                     return None
 
     @staticmethod
-    def _union_args(thing: Any) -> bool:
+    def _union_args(thing: object) -> bool:
         return all(
             _Kind.of(a) in [_Kind.BASE_MODEL, _Kind.UNION] for a in get_args(thing)
         )

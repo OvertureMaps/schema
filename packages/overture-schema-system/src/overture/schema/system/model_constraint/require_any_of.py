@@ -76,7 +76,7 @@ class RequireAnyOfConstraint(OptionalFieldGroupConstraint):
     Class implementing the `require_any_of` decorator, which can also be used standalone.
     """
 
-    def __init__(self, *field_names: str):
+    def __init__(self, *field_names: str) -> None:
         super().__init__(
             None, RequireAnyOfConstraint.__validate_field_names(field_names)
         )
