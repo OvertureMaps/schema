@@ -46,7 +46,7 @@ class ModelConstraint:
         constraint was instantiated via decorator function.
     """
 
-    def __init__(self, name: str | None = None):
+    def __init__(self, name: str | None = None) -> None:
         if name is None:
             name = type(self).__name__
         elif not isinstance(name, str):
@@ -290,7 +290,7 @@ class FieldGroupConstraint(ModelConstraint):
         If `field_names` is not a `tuple` of `str`
     """
 
-    def __init__(self, name: str | None, field_names: tuple[str, ...]):
+    def __init__(self, name: str | None, field_names: tuple[str, ...]) -> None:
         super().__init__(name)
         self.__set_field_names(field_names)
 
@@ -345,7 +345,7 @@ class OptionalFieldGroupConstraint(FieldGroupConstraint):
         Names of at least two model fields affected by the constraint
     """
 
-    def __init__(self, name: str | None, field_names: tuple[str, ...]):
+    def __init__(self, name: str | None, field_names: tuple[str, ...]) -> None:
         super().__init__(name, field_names)
 
     @staticmethod

@@ -307,7 +307,7 @@ class Feature(BaseModel):
                 f"`{Feature.__name__}` model - use standard Pydantic discriminators instead"
             )
 
-        def get_discriminator_value(data: object) -> Any:
+        def get_discriminator_value(data: object) -> object:
             # Pydantic doesn't have a facility to tell the dynamic discriminator function whether
             # the context is 'python' or 'json', so we just have to use heuristics. If the input is
             # a `dict` with the mandatory attributes `"type": "Feature"`, `"geometry"`, and
@@ -339,7 +339,7 @@ class Feature(BaseModel):
     @model_serializer(mode="wrap")
     def __serialize_with_geo_json_support__(
         self, serializer: SerializerFunctionWrapHandler, info: SerializationInfo
-    ) -> Any:
+    ) -> object:
         """
         Serialize to GeoJSON when the mode is JSON, otherwise to Pydantic's standard Python mode.
         """
@@ -359,7 +359,10 @@ class Feature(BaseModel):
     @model_validator(mode="wrap")
     @classmethod
     def __validate_with_geo_json_support__(
-        cls, data: Any, handler: ModelWrapValidatorHandler[Self], info: ValidationInfo
+        cls,
+        data: object,
+        handler: ModelWrapValidatorHandler[Self],
+        info: ValidationInfo,
     ) -> Self:
         """
         Validate the model as GeoJSON when the mode is JSON, otherwise applies Pydantic's standard

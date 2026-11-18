@@ -19,6 +19,7 @@ from pydantic.json_schema import JsonSchemaValue, JsonValue
 from typing_extensions import TypeForm
 from util import assert_subset
 
+import overture.schema.system as system
 from overture.schema.system.feature import Feature, _FieldLevel, _maybe_refactor_schema
 from overture.schema.system.geometric import (
     BBox,
@@ -2140,7 +2141,5 @@ class TestRefactoring:
 
 
 def test_feature_is_exported_from_package_root() -> None:
-    import overture.schema.system as system
-
     assert system.Feature is Feature
     assert "Feature" in system.__all__
