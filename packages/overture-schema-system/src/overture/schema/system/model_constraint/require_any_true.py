@@ -79,7 +79,7 @@ class RequireAnyTrueConstraint(ModelConstraint):
     Class implementing the `require_any_true` decorator, which can also be used standalone.
     """
 
-    def __init__(self, *conditions: Condition):
+    def __init__(self, *conditions: Condition) -> None:
         super().__init__(None)
         self.__set_conditions(conditions)
 

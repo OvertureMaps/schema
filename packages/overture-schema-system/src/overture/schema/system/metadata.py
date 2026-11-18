@@ -133,7 +133,7 @@ class Metadata(MutableMapping[Key, object]):
     def __init__(
         self,
         data: Mapping[Key, object] | Iterable[tuple[Key, object]] | None = None,
-    ):
+    ) -> None:
         if not data:
             self.__wrapped = {}
         else:

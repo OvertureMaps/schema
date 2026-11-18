@@ -25,7 +25,7 @@ class CollectionConstraint(FieldConstraint):
         # Let the handler generate the proper schema for the collection type
         python_schema = handler(source)
 
-        def validate_collection(value: Any, info: ValidationInfo) -> Any:
+        def validate_collection(value: object, info: ValidationInfo) -> object:
             self.validate(value, info)
             return value
 

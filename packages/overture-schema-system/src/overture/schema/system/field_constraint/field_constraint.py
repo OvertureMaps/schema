@@ -65,7 +65,10 @@ class FieldConstraint(ABC):
             (name, _normalized(value)) for name, value in sorted(vars(self).items())
         )
 
-    def validate(self, value: Any, info: ValidationInfo) -> None:  # noqa: B027
+    # B027: a no-op hook that subclasses override as needed, not abstract. ANN401:
+    # subclasses narrow `value` to the type they constrain, which an `object`
+    # parameter would forbid.
+    def validate(self, value: Any, info: ValidationInfo) -> None:  # noqa: B027, ANN401
         """Validate the value and raise `ValidationError` if invalid."""
         pass
 
