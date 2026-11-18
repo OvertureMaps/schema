@@ -7,9 +7,9 @@ from .field import FieldShape
 from .field_walk import newtype_name, terminal_primitive
 
 __all__ = [
+    "PRIMITIVE_TYPES",
     "SparkCategory",
     "TypeMapping",
-    "PRIMITIVE_TYPES",
     "get_type_mapping",
     "is_semantic_newtype",
     "primitive_spark_category",

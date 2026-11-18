@@ -176,7 +176,7 @@ class TestGenerateArmRows:
     ) -> None:
         rows = generate_arm_rows(segment_spec)
         adapter: TypeAdapter[BaseModel] = TypeAdapter(segment_union.source_annotation)
-        for _arm_val, row in rows.items():
+        for row in rows.values():
             adapter.validate_python(row)
 
     def test_discriminator_field_set(
@@ -283,7 +283,7 @@ class TestGeneratePopulatedArmRows:
     ) -> None:
         rows = generate_populated_arm_rows(segment_spec)
         adapter: TypeAdapter[BaseModel] = TypeAdapter(segment_union.source_annotation)
-        for _arm_val, row in rows.items():
+        for row in rows.values():
             adapter.validate_python(row)
 
     def test_discriminator_field_set(

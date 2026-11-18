@@ -52,7 +52,7 @@ _ISO_DIMENSION_MODULUS = 1000
 _MIN_WKB_HEADER_HEX_LEN = 10
 
 
-_BOUND_OPS: dict[str, tuple[str, Callable[[Column, float | int], Column]]] = {
+_BOUND_OPS: dict[str, tuple[str, Callable[[Column, float], Column]]] = {
     "ge": (">=", lambda c, v: c < v),
     "gt": (">", lambda c, v: c <= v),
     "le": ("<=", lambda c, v: c > v),
@@ -63,10 +63,10 @@ _BOUND_OPS: dict[str, tuple[str, Callable[[Column, float | int], Column]]] = {
 def check_bounds(
     col: Column,
     *,
-    ge: float | int | None = None,
-    gt: float | int | None = None,
-    le: float | int | None = None,
-    lt: float | int | None = None,
+    ge: float | None = None,
+    gt: float | None = None,
+    le: float | None = None,
+    lt: float | None = None,
     check_nan: bool = True,
 ) -> Column:
     """Numeric bounds check.  Returns error string or null.
@@ -75,13 +75,13 @@ def check_bounds(
     ----------
     col : Column
         Column to validate.
-    ge : float | int | None
+    ge : float | None
         Inclusive lower bound.
-    gt : float | int | None
+    gt : float | None
         Exclusive lower bound.
-    le : float | int | None
+    le : float | None
         Inclusive upper bound.
-    lt : float | int | None
+    lt : float | None
         Exclusive upper bound.
     check_nan : bool
         When True (default), prepend an explicit NaN guard so that NaN values

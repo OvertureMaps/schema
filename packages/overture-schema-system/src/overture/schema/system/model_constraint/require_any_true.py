@@ -104,7 +104,7 @@ class RequireAnyTrueConstraint(ModelConstraint):
         invalid_conditions = [c for c in conditions if not isinstance(c, Condition)]
         if invalid_conditions:
             raise TypeError(
-                f"`conditions` must contain only `{Condition.__name__}` values, but {repr(invalid_conditions[0])} has type `{type(invalid_conditions[0]).__name__}` (`{self.name}`)"
+                f"`conditions` must contain only `{Condition.__name__}` values, but {invalid_conditions[0]!r} has type `{type(invalid_conditions[0]).__name__}` (`{self.name}`)"
             )
         self.__conditions = conditions
 

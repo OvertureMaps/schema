@@ -141,31 +141,32 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
 
             metafunc.parametrize("example_file", param_values)
 
-    elif "counterexample_file" in metafunc.fixturenames:
+    elif (
+        "counterexample_file" in metafunc.fixturenames and COUNTEREXAMPLES_DIR.exists()
+    ):
         # Generate tests for counterexamples (should fail validation)
-        if COUNTEREXAMPLES_DIR.exists():
-            counterexample_files = list(walk_directory(COUNTEREXAMPLES_DIR))
-            grouped_counterexamples = group_files_by_directory(
-                counterexample_files, COUNTEREXAMPLES_DIR
-            )
-            test_cases = create_test_cases(grouped_counterexamples, COUNTEREXAMPLES_DIR)
+        counterexample_files = list(walk_directory(COUNTEREXAMPLES_DIR))
+        grouped_counterexamples = group_files_by_directory(
+            counterexample_files, COUNTEREXAMPLES_DIR
+        )
+        test_cases = create_test_cases(grouped_counterexamples, COUNTEREXAMPLES_DIR)
 
-            # Create parameter values with marks for enabled/disabled tests
-            param_values = []
+        # Create parameter values with marks for enabled/disabled tests
+        param_values = []
 
-            for name, path, disabled in test_cases:
-                if disabled:
-                    param_values.append(
-                        pytest.param(
-                            path,
-                            id=name,
-                            marks=pytest.mark.skip(reason="Test disabled"),
-                        )
+        for name, path, disabled in test_cases:
+            if disabled:
+                param_values.append(
+                    pytest.param(
+                        path,
+                        id=name,
+                        marks=pytest.mark.skip(reason="Test disabled"),
                     )
-                else:
-                    param_values.append(pytest.param(path, id=name))
+                )
+            else:
+                param_values.append(pytest.param(path, id=name))
 
-            metafunc.parametrize("counterexample_file", param_values)
+        metafunc.parametrize("counterexample_file", param_values)
 
 
 def test_example_validation_json(example_file: str) -> None:

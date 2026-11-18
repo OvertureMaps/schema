@@ -143,6 +143,8 @@ def discover_tag_providers(
         Discovered tag providers keyed by TagProviderKey.
     """
     tag_providers = {}
+    # Entry points load third-party code, so any exception is logged and the
+    # provider skipped rather than failing discovery (hence each BLE001 waiver).
     try:
         for tag_provider in importlib.metadata.entry_points(group=tag_providers_group):
             try:
@@ -153,9 +155,9 @@ def discover_tag_providers(
                     package_name=getattr(tag_provider.dist, "name", ""),
                 )
                 tag_providers[key] = tag_provider_class
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 log.warning(f"Could not load tag provider {tag_provider.name}: {e}")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         log.warning(f"Could not discover entry points: {e}")
     return tag_providers
 
@@ -177,6 +179,8 @@ def discover_models(
     """
     models = {}
     tag_providers = discover_tag_providers()
+    # Entry points load third-party code, so any exception is logged and the
+    # model skipped rather than failing discovery (hence each BLE001 waiver).
     try:
         for model in importlib.metadata.entry_points(group=model_group):
             try:
@@ -191,12 +195,12 @@ def discover_models(
                         key,
                         tags=frozenset(_generate_tags(model_class, key, tag_providers)),
                     )
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001
                     log.warning(f"Could not resolve tags for model {model.name}: {e}")
                 models[key] = model_class
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 log.warning(f"Could not load model {model.name}: {e}")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         log.warning(f"Could not discover entry points: {e}")
     return models
 
@@ -264,9 +268,7 @@ def filter_models(
             return False
         if selector.exclude_any and any(t in key.tags for t in selector.exclude_any):
             return False
-        if type_names and key.name not in type_names:
-            return False
-        return True
+        return not type_names or key.name in type_names
 
     return {k: m for k, m in models.items() if matches(k)}
 

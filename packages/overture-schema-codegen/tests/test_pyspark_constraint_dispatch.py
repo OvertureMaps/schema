@@ -223,7 +223,7 @@ class TestRawPydanticPatternDispatch:
     def test_compiled_pattern_ignorecase_prepends_inline_flag(self) -> None:
         # re.IGNORECASE has no string-pattern carrier; it maps to Spark's
         # inline (?i) flag (the same idiom check_url_format uses).
-        (meta,) = Field(pattern=re.compile(r"^[a-z]+$", re.I)).metadata
+        (meta,) = Field(pattern=re.compile(r"^[a-z]+$", re.IGNORECASE)).metadata
         desc = dispatch_constraint(meta)
         assert desc is not None
         assert desc.function == "check_pattern"
@@ -232,7 +232,7 @@ class TestRawPydanticPatternDispatch:
     def test_compiled_pattern_unsupported_flag_raises_named(self) -> None:
         # An untranslatable flag must raise a clean, flag-naming error rather
         # than the opaque "Unhandled constraint type" TypeError.
-        (meta,) = Field(pattern=re.compile(r"^[a-z]+$", re.M)).metadata
+        (meta,) = Field(pattern=re.compile(r"^[a-z]+$", re.MULTILINE)).metadata
         with pytest.raises(NotImplementedError, match="MULTILINE"):
             dispatch_constraint(meta)
 
@@ -289,14 +289,14 @@ class TestPatternConstraintDispatch:
 
     def test_ignorecase_flag_prepends_inline_flag(self) -> None:
         """A case-insensitive PatternConstraint maps re.I to Spark's (?i)."""
-        c = PatternConstraint(r"^[a-z]+$", "error: {value}", flags=re.I)
+        c = PatternConstraint(r"^[a-z]+$", "error: {value}", flags=re.IGNORECASE)
         desc = dispatch_constraint(c)
         assert desc is not None
         assert desc.args == (r"(?i)^[a-z]+\z",)
 
     def test_unsupported_flag_raises_named(self) -> None:
         """An untranslatable flag raises a clean, flag-naming error."""
-        c = PatternConstraint(r"^[a-z]+$", "error: {value}", flags=re.M)
+        c = PatternConstraint(r"^[a-z]+$", "error: {value}", flags=re.MULTILINE)
         with pytest.raises(NotImplementedError, match="MULTILINE"):
             dispatch_constraint(c)
 

@@ -225,7 +225,7 @@ class TestSelectContextFields:
         assert "sources[0].property" not in selected
         # But SHOULD have elision marker for the skipped field
         # This is the key assertion - currently failing
-        nested_keys = [k for k in selected.keys() if k.startswith("sources[0]")]
+        nested_keys = [k for k in selected if k.startswith("sources[0]")]
         # If we're showing only partial fields from sources[0], should have elision
         if len(nested_keys) < 3:  # 3 fields total in sources[0]
             # Look for elision marker in nested context
@@ -502,9 +502,7 @@ class TestSelectContextFieldsBugs:
         assert selected != {}
         # Should include context showing the problematic array item
         # Either as nested path or parent array
-        has_data_download_url = any(
-            "data_download_url" in key for key in selected.keys()
-        )
+        has_data_download_url = any("data_download_url" in key for key in selected)
         assert has_data_download_url, (
             f"Expected data_download_url context in {selected}"
         )
@@ -543,4 +541,4 @@ class TestSelectContextFieldsBugs:
 
         # Should not be empty and should reference the values array
         assert selected != {}
-        assert "values" in selected or any("values" in k for k in selected.keys())
+        assert "values" in selected or any("values" in k for k in selected)

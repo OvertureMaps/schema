@@ -380,7 +380,6 @@ __all__ = [
     "PurposeOfUse",
     "RecognizedStatus",
     "Scope",
-    "scoped",
     "Side",
     "TravelMode",
     "VehicleAxleCountSelector",
@@ -391,4 +390,5 @@ __all__ = [
     "VehicleSelector",
     "VehicleWeightSelector",
     "VehicleWidthSelector",
+    "scoped",
 ]
