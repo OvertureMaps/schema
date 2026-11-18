@@ -1,4 +1,4 @@
-.PHONY: default uv-sync clean-pyspark generate-pyspark check check-namespace test-all test test-only docformat docformat-only doclint doclint-only doctest doctest-only mypy mypy-only lint-only format update-baselines
+.PHONY: default uv-sync clean-pyspark generate-pyspark check check-namespace test-all test test-only doclint doclint-only doctest doctest-only mypy mypy-only lint-only format update-baselines
 
 TESTMON ?= --testmon
 
@@ -29,7 +29,7 @@ generate-pyspark: uv-sync clean-pyspark
 	@uv run ruff format --quiet $(PYSPARK_EXPRESSIONS) $(PYSPARK_GENERATED_TESTS)
 
 check: uv-sync generate-pyspark
-	@$(MAKE) -j test-only docformat-only doclint-only doctest-only lint-only mypy-only check-namespace
+	@$(MAKE) -j test-only doclint-only doctest-only lint-only mypy-only check-namespace
 
 # Guard the PEP 420 namespace roots. overture/ and overture/schema/ are
 # implicit namespace packages -- no __init__.py -- so every workspace package
@@ -63,12 +63,6 @@ test-only:
 
 coverage: uv-sync
 	@uv run pytest packages/ --cov overture.schema --cov-report=term --cov-report=html && open htmlcov/index.html
-
-docformat: uv-sync docformat-only
-
-docformat-only:
-	@find packages/*/src -name "*.py" -type f -not -name "__*" \
-		| xargs uv run pydocstyle --convention=numpy --add-ignore=D102,D105,D200,D205,D400
 
 # pydoclint compares docstrings with signatures; [tool.pydoclint] in
 # pyproject.toml has the rules. It skips a docstring with no numpy section,

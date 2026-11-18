@@ -76,8 +76,10 @@ class TestSparkConfig:
         config = _spark_config(
             "s3a://bucket/path",
             (
-                "spark.hadoop.fs.s3a.aws.credentials.provider="
-                "software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider",
+                (
+                    "spark.hadoop.fs.s3a.aws.credentials.provider="
+                    "software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider"
+                ),
             ),
             _TEST_TYPE,
         )

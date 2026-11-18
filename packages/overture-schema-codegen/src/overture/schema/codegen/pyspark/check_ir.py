@@ -15,7 +15,7 @@ The check_builder produces these types and the renderer consumes them.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TypeAlias
 
 from overture.schema.system.field_path import (
@@ -159,7 +159,7 @@ class ModelCheck:
     """
 
     descriptor: ModelConstraintDescriptor
-    target: FieldPath = Direct()
+    target: FieldPath = field(default_factory=Direct)
     arm: str | None = None
     gate: FieldPath | None = None
 

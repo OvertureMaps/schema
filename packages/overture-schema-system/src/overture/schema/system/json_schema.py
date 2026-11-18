@@ -171,7 +171,7 @@ def json_schema(thing: TypeForm[BaseModel]) -> JsonSchemaValue:
         case _:
             raise TypeError(
                 f"`models` must be a subclass of `BaseModel` or a union of subclasses of "
-                f"`BaseModel`, but {repr(thing)} is a "
+                f"`BaseModel`, but {thing!r} is a "
                 f"`{thing.__name__ if isinstance(thing, type) else type(thing).__name__}`"
             )
 

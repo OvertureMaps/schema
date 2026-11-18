@@ -70,14 +70,12 @@ class FieldConstraint(ABC):
     # parameter would forbid.
     def validate(self, value: Any, info: ValidationInfo) -> None:  # noqa: B027, ANN401
         """Validate the value and raise `ValidationError` if invalid."""
-        pass
 
     @abstractmethod
     def __get_pydantic_core_schema__(
         self, source: type[Any], handler: GetCoreSchemaHandler
     ) -> core_schema.CoreSchema:
         """Generate Pydantic core schema."""
-        pass
 
     def __get_pydantic_json_schema__(
         self, core_schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler

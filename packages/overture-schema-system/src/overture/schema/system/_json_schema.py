@@ -150,7 +150,7 @@ def put_not(json_schema: JsonSchemaValue, operand: JsonSchemaValue) -> None:
     not_schema = prev["not"]
     if not isinstance(not_schema, cast(type, get_origin(JsonSchemaValue))):
         raise TypeError(
-            f'expected value of "not" key to be a `JsonSchemaValue`, but {repr(not_schema)} has type `{type(not_schema).__name__}` in the JSON Schema {json_schema}'
+            f'expected value of "not" key to be a `JsonSchemaValue`, but {not_schema!r} has type `{type(not_schema).__name__}` in the JSON Schema {json_schema}'
         )
     not_schema = cast(JsonSchemaValue, not_schema)
 
@@ -288,7 +288,7 @@ def put_properties(
         properties = json_schema["properties"]
         if not isinstance(properties, origin):
             raise TypeError(
-                f'expected value of "properties" key to be a `JsonSchemaValue`, but {repr(properties)} has type `{type(properties).__name__}` in the JSON Schema {json_schema}'
+                f'expected value of "properties" key to be a `JsonSchemaValue`, but {properties!r} has type `{type(properties).__name__}` in the JSON Schema {json_schema}'
             )
         already_in = True
     else:
@@ -297,7 +297,7 @@ def put_properties(
     for k, v in new_properties.items():
         if not isinstance(v, origin):
             raise TypeError(
-                f"expected property value for {repr(k)} key to be a `JsonSchemaValue`, but {repr(v)} has type `{type(v).__name__}` in the new properties {repr(new_properties)}"
+                f"expected property value for {k!r} key to be a `JsonSchemaValue`, but {v!r} has type `{type(v).__name__}` in the new properties {new_properties!r}"
             )
         elif k not in properties:
             properties[k] = v
@@ -363,7 +363,7 @@ def _verify_json_schema_value(*candidates: tuple[str, JsonSchemaValue]) -> None:
     for target in candidates:
         if not isinstance(target[1], origin):
             raise TypeError(
-                f"`{target[0]}` must be a `JsonSchemaValue` value, but {repr(target[1])} has type `{type(target[1]).__name__}`"
+                f"`{target[0]}` must be a `JsonSchemaValue` value, but {target[1]!r} has type `{type(target[1]).__name__}`"
             )
 
 
@@ -390,7 +390,7 @@ def _merge(src: JsonSchemaValue, dst: JsonValue, *loc: str) -> None:
     origin = cast(type, get_origin(JsonSchemaValue))
     if not isinstance(dst, origin):
         raise TypeError(
-            f"`put_properties` merge conflict: `dst` exists but `src` cannot be merged in because `dst` is not a `JsonSchemaValue` (full path: {repr(loc)}) (`dst` value {repr(dst)} has type `{type(dst).__name__}`)"
+            f"`put_properties` merge conflict: `dst` exists but `src` cannot be merged in because `dst` is not a `JsonSchemaValue` (full path: {loc!r}) (`dst` value {dst!r} has type `{type(dst).__name__}`)"
         )
     dst = cast(JsonSchemaValue, dst)
     for k, v in src.items():
@@ -400,5 +400,5 @@ def _merge(src: JsonSchemaValue, dst: JsonValue, *loc: str) -> None:
             _merge(cast(JsonSchemaValue, v), dst[k], *loc, k)
         elif dst[k] != v:
             raise ValueError(
-                f"`put_properties` merge conflict: `dst[{repr(k)}]={repr(dst[k])}` exists and does not equal `src[{repr(k)}]={repr(v)}` (full path: {repr(loc)})"
+                f"`put_properties` merge conflict: `dst[{k!r}]={dst[k]!r}` exists and does not equal `src[{k!r}]={v!r}` (full path: {loc!r})"
             )

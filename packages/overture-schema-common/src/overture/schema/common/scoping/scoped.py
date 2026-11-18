@@ -345,7 +345,7 @@ def scoped(
             )
         elif not all(isinstance(s, Scope) for s in scopes):
             raise TypeError(
-                f"for `@scoped`, all elements of `{context}` must be a `Scope`, but at least one value in {repr(scopes)} is not"
+                f"for `@scoped`, all elements of `{context}` must be a `Scope`, but at least one value in {scopes!r} is not"
             )
         else:
             return frozenset(cast(Iterable[Scope], scopes))
@@ -376,7 +376,7 @@ def scoped(
             model_class, optional_set | required_set, required_set
         )
         conflict_fields = sorted(
-            [f for f in model_class.model_fields.keys() if f in new_fields]
+            [f for f in model_class.model_fields if f in new_fields]
         )
         if conflict_fields:
             raise TypeError(

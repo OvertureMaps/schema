@@ -25,8 +25,15 @@ ignore = [
     "E501", # line too long
     "B008", # do not perform function calls in argument defaults
     "C901", # too complex
+    # Docstring rules pydocstyle's gate left off: public methods and magic
+    # methods need no docstring, and a summary may wrap and end without a period.
+    "D102",
+    "D105",
+    "D200",
+    "D205",
+    "D400",
 ]
-select = [
+extend-select = [
     "E",   # pycodestyle errors
     "W",   # pycodestyle warnings
     "F",   # pyflakes
@@ -36,7 +43,11 @@ select = [
     "UP",  # pyupgrade,
     "ANN", # flake8-annotations
     "PLC0415", # import-outside-top-level (prefer top-level imports)
+    "D",   # pydocstyle
 ]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
 
 [tool.ruff.lint.per-file-ignores]
 # Tests declare `(str, Enum)` classes to exercise third-party enums, which
@@ -44,6 +55,13 @@ select = [
 "**/tests/*.py" = ["ANN401", "UP042"]
 ".github/scripts/test_*.py" = ["ANN401"]
 "__init__.py" = ["F401"]
+# Docstring style is checked in package source only, outside dunder modules.
+"!packages/*/src/**" = ["D"]
+"**/__*.py" = ["D"]
+# Click reads `\b` in a docstring as its no-rewrap marker, so these docstrings
+# need the escape, not a raw string: a raw string hands Click two literal
+# characters and every example block collapses into one paragraph.
+"packages/overture-schema-cli/src/overture/schema/cli/commands.py" = ["D301"]
 
 [tool.mypy]
 disallow_untyped_defs = true
@@ -72,7 +90,6 @@ dev = [
     "mypy>=2.4.0",
     "pdoc>=15.0.4",
     "pydoclint>=0.11.0",
-    "pydocstyle>=6.3.0",
     "pytest>=9.0.0",
     "pytest-cov>=7.0.0",
     "pytest-testmon>=2.2.0",

@@ -19,7 +19,7 @@ from pydantic.json_schema import JsonSchemaValue, JsonValue
 from typing_extensions import TypeForm
 from util import assert_subset
 
-import overture.schema.system as system
+from overture.schema import system
 from overture.schema.system.feature import Feature, _FieldLevel, _maybe_refactor_schema
 from overture.schema.system.geometric import (
     BBox,
@@ -361,9 +361,7 @@ class TestFieldDiscriminator:
 
     @pytest.mark.parametrize("field", ["bbox", "geometry", "id"])
     def test_error_field_name_not_allowed(self, field: str) -> None:
-        with pytest.raises(
-            ValueError, match=f"`field` value {repr(field)} is not allowed"
-        ):
+        with pytest.raises(ValueError, match=f"`field` value {field!r} is not allowed"):
             Feature.field_discriminator(field)
 
     @pytest.mark.parametrize(
@@ -1015,10 +1013,10 @@ class TestValidateModel:
                 "string_type",
                 "int_parsing",
             }, (
-                f"unexpected error type {repr(first_error['type'])} for {kind} input {repr(input)}"
+                f"unexpected error type {first_error['type']!r} for {kind} input {input!r}"
             )
             assert invalid_field == first_error["loc"][0], (
-                f"unexpected field name {repr(first_error['loc'][0])} for {kind} input {repr(input)}"
+                f"unexpected field name {first_error['loc'][0]!r} for {kind} input {input!r}"
             )
 
         with pytest.raises(ValidationError) as json_error_info:
@@ -1766,12 +1764,6 @@ class Test_FieldLevel:
                 ]
             },
             {
-                "anyOf": [
-                    {"required": []},
-                    {"properties": {}},
-                ]
-            },
-            {
                 "oneOf": [
                     {"required": []},
                     {"properties": {}},
@@ -2126,8 +2118,8 @@ class TestRefactoring:
             Feature, _sub_schema, _top_level_schema, _properties_object_schema
         )
 
-        print(f"_top_level_schema => {repr(_top_level_schema)}")
-        print(f"_properties_object_schema => {repr(_properties_object_schema)}")
+        print(f"_top_level_schema => {_top_level_schema!r}")
+        print(f"_properties_object_schema => {_properties_object_schema!r}")
 
         if expect_top_level_schema:
             assert expect_top_level_schema == _top_level_schema

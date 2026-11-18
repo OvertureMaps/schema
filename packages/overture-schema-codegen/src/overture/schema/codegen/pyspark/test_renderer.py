@@ -87,7 +87,7 @@ def _first_iter_segment(target: Iterated) -> ArraySegment | MapSegment:
 
 
 def _is_map_target(target: FieldPath) -> bool:
-    """True when *target* reaches its value map-first: no array precedes the map.
+    """Report whether *target* reaches its value map-first: no array precedes the map.
 
     Reads the FIRST iterating frame, matching `check_builder`
     (`_model_constraint_target` and `generate_model_scaffold` both key off
@@ -105,7 +105,7 @@ def _is_map_target(target: FieldPath) -> bool:
 
 
 def _is_sole_map_projection(target: Iterated) -> bool:
-    """True when *target* is a bare map projection with nothing trailing.
+    """Report whether *target* is a bare map projection with nothing trailing.
 
     `names.common{key}`, `sources.license_priority{value}` -- one map frame,
     no struct leaf, no further iteration. These corrupt the map's single
@@ -115,7 +115,7 @@ def _is_sole_map_projection(target: Iterated) -> bool:
 
 
 def _map_trailing_iteration_only(target: Iterated) -> bool:
-    """True when a map projection is followed only by anonymous iteration.
+    """Report whether a map projection is followed only by anonymous iteration.
 
     `subs{value}[]` (dict[K, list[X]]) and `subs{value}{value}`
     (dict[K, dict[K2, X]]) descend the map value into a container and reach
@@ -337,7 +337,7 @@ def _render_field_check_scenarios(
 
 
 def _checks_array_element(check: Check) -> bool:
-    """True when the check fires on each element of an array target directly.
+    """Report whether the check fires on each element of an array target directly.
 
     The check target ends at the array (`leaf=()`), so the mutation
     replaces an array element rather than a struct field on one. For
@@ -543,7 +543,7 @@ def _render_fill_values(desc: ForbidIf) -> str | None:
 
 
 def _composite_element_path_kwargs(target: Iterated) -> list[str]:
-    """The `element_path=` kwarg carrying *target*'s full mixed map/array descent.
+    """Build the `element_path=` kwarg carrying *target*'s full mixed map/array descent.
 
     No scalar `array_path` / `map_path` expresses a container-after-container
     boundary (a map value that is a list, or a map nested under array

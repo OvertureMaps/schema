@@ -173,7 +173,7 @@ class TestJsonSchemaCommand:
         schema = json.loads(result.output)
 
         assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
-        assert "$defs" in schema and schema["$defs"]
+        assert schema.get("$defs")
         assert any(k in schema for k in ("anyOf", "oneOf"))
 
 

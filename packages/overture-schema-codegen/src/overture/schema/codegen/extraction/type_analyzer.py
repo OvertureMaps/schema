@@ -149,7 +149,7 @@ def is_newtype(annotation: object) -> bool:
     return callable(annotation) and hasattr(annotation, "__supertype__")
 
 
-class _UnionCaptured(Exception):  # noqa: N818 - control flow, not a true error
+class _UnionCaptured(Exception):  # control flow, not a true error
     """Raised by the capturing union resolver to short-circuit analyze_type."""
 
     def __init__(

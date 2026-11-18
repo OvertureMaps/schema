@@ -163,7 +163,6 @@ class ModelConstraint:
         TypeError
             If the model class is invalid.
         """
-        pass
 
     def validate_instance(self, model_instance: BaseModel) -> None:
         """
@@ -179,7 +178,6 @@ class ModelConstraint:
         ValueError
             If the model is invalid
         """
-        pass  # noqa: B027
 
     def edit_config(self, model_class: type[BaseModel], config: ConfigDict) -> None:
         """
@@ -203,7 +201,6 @@ class ModelConstraint:
         config : ConfigDict
             Config dictionary to edit
         """
-        pass  # noqa: B027
 
     @final
     @classmethod
@@ -470,7 +467,7 @@ class Not(Condition):
     inner: Condition
 
     def __repr__(self) -> str:
-        return f"Not({repr(self.inner)})"
+        return f"Not({self.inner!r})"
 
     @override
     def validate_class(self, model_class: type[BaseModel]) -> None:
@@ -497,7 +494,7 @@ class __FieldCondition(Condition):
     def __post_init__(self) -> None:
         if not isinstance(self.field_name, str):
             raise TypeError(
-                f"`field_name` must be a `str`, but {repr(self.field_name)} is a {type(self.field_name).__name__}"
+                f"`field_name` must be a `str`, but {self.field_name!r} is a {type(self.field_name).__name__}"
             )
 
     @override
@@ -517,7 +514,7 @@ class __FieldCondition(Condition):
         """
         if self.field_name not in model_class.model_fields:
             raise TypeError(
-                f"model class `{model_class.__name__}` must contain the condition field {repr(self.field_name)}, but it does not"
+                f"model class `{model_class.__name__}` must contain the condition field {self.field_name!r}, but it does not"
             )
 
 
@@ -602,7 +599,7 @@ def apply_alias(model_class: type[BaseModel], field_name: str) -> str:
         field_info = model_class.model_fields[field_name]
     except KeyError as e:
         raise ValueError(
-            f"model class `{model_class.__name__}` does not contain a field named {repr(field_name)}"
+            f"model class `{model_class.__name__}` does not contain a field named {field_name!r}"
         ) from e
     if field_info.alias is not None:
         return field_info.alias

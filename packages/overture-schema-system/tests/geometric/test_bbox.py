@@ -69,30 +69,31 @@ def test_bbox_immutable() -> None:
     ],
 )
 def test_bbox_eq(a: BBox, b: BBox) -> None:
-    assert a == a
-    assert b == b
+    # PLR0124: `x == x` is deliberate -- it asserts `BBox.__eq__` is reflexive.
+    assert a == a  # noqa: PLR0124
+    assert b == b  # noqa: PLR0124
     assert a == b
     assert b == a
     assert hash(a) == hash(a)
     assert hash(a) == hash(b)
 
     c = BBox(a.xmin + 1, a.ymin, a.xmax, a.ymax)
-    assert c == c
+    assert c == c  # noqa: PLR0124
     assert a != c
     assert c != a
 
     d = BBox(a.xmin, a.ymin + 1, a.xmax, a.ymax)
-    assert d == d
+    assert d == d  # noqa: PLR0124
     assert a != d
     assert d != a
 
     e = BBox(a.xmin, a.ymin, a.xmax + 1, a.ymax)
-    assert e == e
+    assert e == e  # noqa: PLR0124
     assert a != e
     assert e != a
 
     f = BBox(a.xmin, a.ymin, a.xmax, a.ymax + 1)
-    assert f == f
+    assert f == f  # noqa: PLR0124
     assert a != f
     assert f != a
 
