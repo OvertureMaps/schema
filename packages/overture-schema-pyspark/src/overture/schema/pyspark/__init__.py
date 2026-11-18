@@ -45,8 +45,8 @@ __all__ = [
     "compare_schemas",
     "evaluate_checks",
     "explain_errors",
+    "filter_errors",
     "model_keys",
     "model_names",
-    "filter_errors",
     "validate_model",
 ]

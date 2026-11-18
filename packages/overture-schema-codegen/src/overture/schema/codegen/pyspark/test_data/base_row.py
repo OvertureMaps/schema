@@ -686,7 +686,7 @@ def _value_for_shape(
             return plain_value(values[0])
 
         case Primitive() as p if (enum_cls := enum_source(p)) is not None:
-            return list(enum_cls)[0].value
+            return next(iter(enum_cls)).value
 
         case ModelRef(model=m):
             return _row_from_model_spec(

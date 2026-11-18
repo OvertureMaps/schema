@@ -76,7 +76,7 @@ class MinFieldsSetConstraint(ModelConstraint):
     def __set_count(self, count: int) -> None:
         if not isinstance(count, int):
             raise TypeError(
-                f"`count` must be an `int`, but {repr(count)} is a `{type(count).__name__}`"
+                f"`count` must be an `int`, but {count!r} is a `{type(count).__name__}`"
             )
         elif count < 1:
             raise ValueError(
@@ -101,7 +101,7 @@ class MinFieldsSetConstraint(ModelConstraint):
             raise TypeError(
                 f"`{self.name}` requires a minimum of {self.count} fields to be set, but model "
                 f"`{model_class.__name__}` has only {num_fields} explicit fields and does not "
-                f"retain extra fields (config 'extra' is to {repr(extra)})"
+                f"retain extra fields (config 'extra' is to {extra!r})"
             )
 
     @override

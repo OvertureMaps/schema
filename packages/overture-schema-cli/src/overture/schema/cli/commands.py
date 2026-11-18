@@ -249,16 +249,12 @@ def get_source_name(filename: Path) -> str:
     return "<stdin>" if str(filename) == "-" else str(filename)
 
 
-# Every `# noqa: D301` below is the same waiver, against `pydocstyle` (see
-# the docformat-only target). D301 wants a raw string wherever a docstring
-# contains a backslash, but `\b` here is Click's no-rewrap marker: a raw
-# string hands Click two literal characters and every example block collapses
-# into one paragraph. Any new command with an Examples block needs the waiver
-# too. Note the placement is pydocstyle's -- ruff reports D301 at the
-# docstring line instead, so selecting ruff's `D` rules would need its own.
+# `\b` in these docstrings is Click's no-rewrap marker, so they keep the escape
+# instead of becoming raw strings; ruff's D301 is waived for this file in the
+# root pyproject.toml.
 @click.group()
 @click.version_option(package_name="overture-schema")
-def cli() -> None:  # noqa: D301
+def cli() -> None:
     """Overture Schema command-line interface.
 
     Provides validation, schema generation, and type discovery for Overture Maps data.
@@ -280,7 +276,6 @@ def cli() -> None:  # noqa: D301
       # Validate specific types
       $ overture-schema validate --tag overture:theme=buildings data.json
     """
-    pass
 
 
 def load_input(filename: Path) -> tuple[dict | list, str]:
@@ -433,7 +428,7 @@ def compute_collection_statistics(
     items_without_errors = total_items - len(
         {
             idx
-            for idx in item_types.keys()
+            for idx in item_types
             if any(get_item_index(err["loc"]) == idx for err in filtered_errors)
         }
     )
@@ -787,7 +782,7 @@ def validate(
     excludes: tuple[str, ...],
     types: tuple[str, ...],
     show_fields: tuple[str, ...],
-) -> None:  # noqa: D301
+) -> None:
     """Validate Overture Maps data against schemas.
 
     Read from FILENAME or stdin if FILENAME is '-'.
@@ -857,7 +852,7 @@ def json_schema_command(
     filters: tuple[str, ...],
     excludes: tuple[str, ...],
     types: tuple[str, ...],
-) -> None:  # noqa: D301
+) -> None:
     """Generate JSON schema for Overture Maps types.
 
     Outputs a JSON Schema document to stdout that can be used for validation
@@ -906,7 +901,7 @@ def list_types(
     filters: tuple[str, ...],
     excludes: tuple[str, ...],
     group_by: str | None,
-) -> None:  # noqa: D301
+) -> None:
     """List all available types.
 
     Displays all registered models and can be organized by grouping.
@@ -929,7 +924,7 @@ def list_types(
         if group_by:
             grouped_models: dict[str, set[ModelKey]] = {}
 
-            for key in models.keys():
+            for key in models:
                 if groups := get_values_for_key(key.tags, group_by):
                     for group in groups:
                         grouped_models.setdefault(group, set()).add(key)
@@ -956,7 +951,7 @@ def list_types(
                 stdout.print()
 
         else:
-            padding = max((len(key.name) for key in models.keys()), default=0) + 2
+            padding = max((len(key.name) for key in models), default=0) + 2
 
             for key in sorted(models.keys(), key=lambda k: k.name):
                 model = Text()
@@ -965,7 +960,8 @@ def list_types(
                 model.append("  ".join(sorted(key.tags)))
                 stdout.print(model)
 
-    except Exception as e:
+    # Top-level command boundary: report any failure as a message, not a traceback.
+    except Exception as e:  # noqa: BLE001
         click.echo(f"Error listing types: {e}", err=True)
 
 

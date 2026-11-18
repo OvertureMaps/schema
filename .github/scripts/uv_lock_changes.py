@@ -21,6 +21,7 @@ falls back to the release page rather than failing the run. Packages not from
 PyPI (workspace members) get no link.
 """
 
+import http.client
 import json
 import re
 import sys
@@ -29,7 +30,7 @@ import urllib.request
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 PYPI_INDEX = "https://pypi.org/simple"
 
@@ -44,7 +45,12 @@ TABLE_SAFE_URL = re.compile(r"https?://[^\s|()<>\[\]]+")
 LOOKUP_TIMEOUT_SECONDS = 10
 LOOKUP_CONCURRENCY = 8
 
-Fetch = Callable[[str], dict[str, Any]]
+# What a PyPI lookup raises when the network, the HTTP exchange or the JSON
+# body fails: URLError, HTTPError and timeouts are OSErrors, a bad body is a
+# ValueError.
+LOOKUP_ERRORS = (OSError, http.client.HTTPException, ValueError)
+
+Fetch = Callable[[str], object]
 
 
 class LockEntry(NamedTuple):
@@ -83,26 +89,39 @@ def diff_locks(
     return result
 
 
-def fetch_json(url: str) -> dict[str, Any]:
+def fetch_json(url: str) -> object:
     """GET a URL and parse its JSON body."""
     with urllib.request.urlopen(url, timeout=LOOKUP_TIMEOUT_SECONDS) as response:
-        return dict(json.load(response))
+        return json.load(response)
+
+
+def changelog_url(release: object) -> str | None:
+    """Return the changelog URL a PyPI release's `project_urls` names, if any.
+
+    `release` is PyPI's JSON for the release, unchecked, so any part of it
+    may have the wrong shape; a shape this does not expect names no URL.
+    """
+    info = release.get("info") if isinstance(release, dict) else None
+    project_urls = info.get("project_urls") if isinstance(info, dict) else None
+    if not isinstance(project_urls, dict):
+        return None
+    for key, url in project_urls.items():
+        normalized = re.sub(r"[^a-z]", "", key.lower())
+        is_changelog = any(k in normalized for k in CHANGELOG_KEYS)
+        if is_changelog and isinstance(url, str) and TABLE_SAFE_URL.fullmatch(url):
+            return url
+    return None
 
 
 def release_link(name: str, version: str, fetch: Fetch = fetch_json) -> tuple[str, str]:
     """Return a (label, url) link to a PyPI release's changelog or release page."""
+    release_page = "PyPI", f"https://pypi.org/project/{name}/{version}/"
     try:
-        info = fetch(f"https://pypi.org/pypi/{name}/{version}/json")["info"]
-        for key, url in (info.get("project_urls") or {}).items():
-            normalized = re.sub(r"[^a-z]", "", key.lower())
-            is_changelog = any(k in normalized for k in CHANGELOG_KEYS)
-            if is_changelog and isinstance(url, str) and TABLE_SAFE_URL.fullmatch(url):
-                return "changelog", url
-    except Exception:
-        # Any lookup failure, malformed payloads included, falls back to the
-        # release page.
-        pass
-    return "PyPI", f"https://pypi.org/project/{name}/{version}/"
+        release = fetch(f"https://pypi.org/pypi/{name}/{version}/json")
+    except LOOKUP_ERRORS:
+        return release_page
+    url = changelog_url(release)
+    return ("changelog", url) if url else release_page
 
 
 def render(rows: Sequence[Change], fetch: Fetch = fetch_json) -> str:

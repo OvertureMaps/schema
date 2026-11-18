@@ -1763,6 +1763,8 @@ class TestRenderUnionMemberBanner:
             class CircleShape(ShapeBase):
                 kind: Literal["circle"]
 
+        with pytest.warns(DeprecationWarning):
+
             class SquareShape(ShapeBase):
                 kind: Literal["square"]
 

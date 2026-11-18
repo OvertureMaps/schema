@@ -72,7 +72,7 @@ class NoExtraFieldsConstraint(ModelConstraint):
         extra = config.get("extra", None)
         if extra and extra != "forbid":
             raise TypeError(
-                f"can't apply `{self.name}` to model class `{model_class.__name__}`: existing `model_config['extra']` is already set to {repr(extra)}"
+                f"can't apply `{self.name}` to model class `{model_class.__name__}`: existing `model_config['extra']` is already set to {extra!r}"
             )
 
     @override

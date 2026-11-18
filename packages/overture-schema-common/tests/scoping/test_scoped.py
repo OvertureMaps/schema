@@ -1,10 +1,10 @@
 import itertools
 import re
 import warnings
-from typing import Annotated, cast, get_args, get_origin
+from typing import Annotated, Any, cast, get_args, get_origin
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, create_model
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
 from typing_extensions import deprecated
@@ -73,10 +73,8 @@ class TestScoped:
             TypeError,
             match=f"can't apply `@scoped` to model `Qux`: the following model fields conflict with fields `@scoped` needs to create: {scope._field_name}",
         ):
-
-            @scoped(scope)
-            class Qux(BaseModel):
-                exec(f"{scope._field_name}: int = 42")
+            conflicting: dict[str, Any] = {scope._field_name: (int, 42)}
+            scoped(scope)(create_model("Qux", **conflicting))
 
     @pytest.mark.parametrize("scope", Scope._when_scopes())
     def test_error_conflicting_model_field_when(self, scope: Scope) -> None:

@@ -34,17 +34,17 @@ from . import (
 from .feature import FeatureVersion, OvertureFeature, ThemeT, TypeT
 
 __all__ = [
+    "FeatureVersion",
+    "OvertureFeature",
+    "ThemeT",
+    "TypeT",
     "cartography",
     "confidence",
     "feature",
-    "FeatureVersion",
     "level",
     "names",
-    "OvertureFeature",
     "perspectives",
     "scoping",
     "sources",
-    "ThemeT",
-    "TypeT",
     "unit",
 ]

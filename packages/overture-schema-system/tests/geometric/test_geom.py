@@ -310,9 +310,11 @@ def test_geometry_type_constraint_on_disallowed_geometry(
     # For each non-allowed case, test one valid example to verify that it doesn't validate.
     for non_allowed_case in non_allowed_cases:
         non_allowed_example = non_allowed_case.examples[0]
-        with subtests.test(non_allowed_example=non_allowed_example):
-            with pytest.raises(ValidationError):
-                ConstrainedModel(geometry=non_allowed_example)
+        with (
+            subtests.test(non_allowed_example=non_allowed_example),
+            pytest.raises(ValidationError),
+        ):
+            ConstrainedModel(geometry=non_allowed_example)
 
 
 @pytest.mark.parametrize("geometry_type_case_subset", TEST_GEOMETRY_TYPE_CASE_SUBSETS)
@@ -327,9 +329,11 @@ def test_geometry_type_constraint_on_geometry_counterexamples(
     for geometry_type_case in geometry_type_case_subset:
         with subtests.test(geometry_type=geometry_type_case.geometry_type):
             for counterexample in geometry_type_case.counterexamples:
-                with subtests.test(counterexample=counterexample):
-                    with pytest.raises(ValidationError):
-                        ConstrainedModel(geometry=counterexample)
+                with (
+                    subtests.test(counterexample=counterexample),
+                    pytest.raises(ValidationError),
+                ):
+                    ConstrainedModel(geometry=counterexample)
 
 
 def test_geometry_immutable() -> None:

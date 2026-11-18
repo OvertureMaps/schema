@@ -103,7 +103,7 @@ class ForbidIfConstraint(OptionalFieldGroupConstraint):
     def __set_condition(self, condition: Condition) -> None:
         if not isinstance(condition, Condition):
             raise TypeError(
-                f"`condition` must be a `{Condition.__name__}`, but {repr(condition)} has type `{type(condition).__name__}` (`{self.name}`)"
+                f"`condition` must be a `{Condition.__name__}`, but {condition!r} has type `{type(condition).__name__}` (`{self.name}`)"
             )
         self.__condition = condition
 

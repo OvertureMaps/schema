@@ -214,8 +214,8 @@ properties:
             error_counts = {k: len(v) for k, v in groups.items()}
             if len(set(error_counts.values())) == 1 and len(groups) > 1:
                 # We have a tie!
-                selected, is_tied, is_heterogeneous, item_types = (
-                    select_most_likely_errors(groups)
+                selected, is_tied, is_heterogeneous, _ = select_most_likely_errors(
+                    groups
                 )
                 assert len(selected) > 0, "Should select errors even in a tie"
                 assert is_tied, "Should indicate that there was a tie"
@@ -229,8 +229,8 @@ properties:
 
                 # Run it multiple times to verify deterministic behavior
                 for _ in range(5):
-                    selected_again, is_tied_again, is_het_again, _ = (
-                        select_most_likely_errors(groups)
+                    selected_again, is_tied_again, _, _ = select_most_likely_errors(
+                        groups
                     )
                     assert selected == selected_again, (
                         "Selection should be deterministic"
@@ -240,8 +240,8 @@ properties:
                     )
             else:
                 # Not a tie in this case, just verify it doesn't indicate a tie
-                selected, is_tied, is_heterogeneous, item_types = (
-                    select_most_likely_errors(groups)
+                selected, is_tied, is_heterogeneous, _ = select_most_likely_errors(
+                    groups
                 )
                 assert not is_tied or len(groups) <= 1, (
                     "Should not indicate tie when error counts differ"

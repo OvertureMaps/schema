@@ -62,7 +62,7 @@ class OvertureFeature(Identified, Feature, Generic[ThemeT, TypeT]):
     def __validate_ext_fields__(self) -> Self:
         extra = self.model_extra
         invalid_extra_fields = (
-            [f for f in extra.keys() if not f.startswith("ext_")] if extra else ()
+            [f for f in extra if not f.startswith("ext_")] if extra else ()
         )
         if invalid_extra_fields:
             maybe_plural = "s" if len(invalid_extra_fields) > 1 else ""

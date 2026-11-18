@@ -54,31 +54,39 @@ class BBox:
     BBox(1, 2, 3, 4)
     """
 
-    __slots__ = ("_xmin", "_ymin", "_xmax", "_ymax")
+    # RUF023: slot order is the coordinate order (xmin, ymin, xmax, ymax), which
+    # flattening a BBox into dotted fields follows.
+    __slots__ = ("_xmin", "_ymin", "_xmax", "_ymax")  # noqa: RUF023
 
     _xmin: float | int
     _ymin: float | int
     _xmax: float | int
     _ymax: float | int
 
+    # PYI041: BBox writes `float | int` throughout because an `int` coordinate stays
+    # an `int`; the properties and `to_geo_json` return it as given.
     def __init__(
-        self, xmin: float | int, ymin: float | int, xmax: float | int, ymax: float | int
+        self,
+        xmin: float | int,  # noqa: PYI041
+        ymin: float | int,  # noqa: PYI041
+        xmax: float | int,  # noqa: PYI041
+        ymax: float | int,  # noqa: PYI041
     ) -> None:
         if not isinstance(xmin, float | int):
             raise TypeError(
-                f"`xmin` must be a `float` or `int`; but {repr(xmin)} is a `{type(xmin).__name__}`"
+                f"`xmin` must be a `float` or `int`; but {xmin!r} is a `{type(xmin).__name__}`"
             )
         elif not isinstance(ymin, float | int):
             raise TypeError(
-                f"`ymin` must be a `float` or `int`; but {repr(ymin)} is a `{type(ymin).__name__}`"
+                f"`ymin` must be a `float` or `int`; but {ymin!r} is a `{type(ymin).__name__}`"
             )
         elif not isinstance(xmax, float | int):
             raise TypeError(
-                f"`xmax` must be a `float` or `int`; but {repr(xmax)} is a `{type(xmax).__name__}`"
+                f"`xmax` must be a `float` or `int`; but {xmax!r} is a `{type(xmax).__name__}`"
             )
         elif not isinstance(ymax, float | int):
             raise TypeError(
-                f"`ymax` must be a `float` or `int`; but {repr(ymax)} is a `{type(ymax).__name__}`"
+                f"`ymax` must be a `float` or `int`; but {ymax!r} is a `{type(ymax).__name__}`"
             )
         object.__setattr__(self, "_xmin", xmin)
         object.__setattr__(self, "_ymin", ymin)
@@ -167,7 +175,8 @@ class BBox:
 
     @classmethod
     def from_geo_json(
-        cls, *bbox: float | int | tuple[float | int, ...] | list[float | int]
+        cls,
+        *bbox: float | int | tuple[float | int, ...] | list[float | int],  # noqa: PYI041
     ) -> "BBox":
         """
         Convert a GeoJSON-compliant `bbox` array into a `Bbox` value.
@@ -200,12 +209,10 @@ class BBox:
 
         if not isinstance(bbox, tuple | list):
             raise TypeError(
-                f"`bbox` must be a `tuple` or `list`; but {repr(bbox)} is a `{type(bbox).__name__}`"
+                f"`bbox` must be a `tuple` or `list`; but {bbox!r} is a `{type(bbox).__name__}`"
             )
         elif n != 4:
-            raise ValueError(
-                f"`bbox` must have length 4; but {repr(bbox)} has length {n}"
-            )
+            raise ValueError(f"`bbox` must have length 4; but {bbox!r} has length {n}")
 
         incompatible_items = [
             (i, v, type(v).__name__)
@@ -214,11 +221,10 @@ class BBox:
         ]
         if len(incompatible_items) > 0:
             incompatible_str = ",".join(
-                f"{repr(v)} (type `{t}` at index {i})"
-                for (i, v, t) in incompatible_items
+                f"{v!r} (type `{t}` at index {i})" for (i, v, t) in incompatible_items
             )
             raise TypeError(
-                f"`bbox` must contain only `float` or `int`; but {repr(bbox)} contains the following incompatible values: {incompatible_str} "
+                f"`bbox` must contain only `float` or `int`; but {bbox!r} contains the following incompatible values: {incompatible_str} "
             )
 
         return BBox(bbox[0], bbox[1], bbox[2], bbox[3])
@@ -240,7 +246,7 @@ class BBox:
                     return BBox(**value)
                 else:
                     raise TypeError(
-                        f"expected `BBox` or `tuple` or `list`; got `{type(value).__name__}` with value {repr(value)}"
+                        f"expected `BBox` or `tuple` or `list`; got `{type(value).__name__}` with value {value!r}"
                     )
             except Exception as e:
                 context = info.context or {}
@@ -252,7 +258,7 @@ class BBox:
                             type="value_error",
                             loc=loc,
                             input=value,
-                            ctx={"error": f"invalid bounding box value: {str(e)}"},
+                            ctx={"error": f"invalid bounding box value: {e!s}"},
                         )
                     ],
                 ) from e

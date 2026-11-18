@@ -261,17 +261,17 @@ class Feature(BaseModel):
         """
         if not isinstance(field, str):
             raise TypeError(
-                f"`field` must be a `str`, but {repr(field)} has type `{type(field).__name__}`"
+                f"`field` must be a `str`, but {field!r} has type `{type(field).__name__}`"
             )
         elif field in ["bbox", "geometry", "id"]:
             raise ValueError(
-                f"`field` value {repr(field)} is not allowed because it is one of the core GeoJSON "
+                f"`field` value {field!r} is not allowed because it is one of the core GeoJSON "
                 "feature properties: 'bbox', 'geometry', and 'id' - use a different discriminator "
                 "field!"
             )
         elif len(model_classes) < 2:
             raise ValueError(
-                f"`model_classes` must have at least two items, but {repr(model_classes)} has length {len(model_classes)}"
+                f"`model_classes` must have at least two items, but {model_classes!r} has length {len(model_classes)}"
             )
 
         non_models = [
@@ -282,7 +282,7 @@ class Feature(BaseModel):
         if non_models:
             raise TypeError(
                 "`model_classes` contains at least one non-model class: the value(s) "
-                f"{repr(non_models)} should be subclasses of {BaseModel.__name__} but the type(s) "
+                f"{non_models!r} should be subclasses of {BaseModel.__name__} but the type(s) "
                 f"are {', '.join([f'`{x.__name__ if isinstance(x, type) else type(x).__name__}`' for x in non_models])}, "
                 f"respectively, which are not subclasses of `{BaseModel.__name__}`..."
             )
@@ -293,7 +293,7 @@ class Feature(BaseModel):
         if missing_field:
             raise TypeError(
                 "`model_classes` contains at least one model class that does not have a field "
-                f"named {repr(field)}: {', '.join(missing_field)}"
+                f"named {field!r}: {', '.join(missing_field)}"
             )
 
         if not any(t for t in model_classes if issubclass(t, Feature)):
@@ -371,7 +371,7 @@ class Feature(BaseModel):
         if info.mode == "json":
             if not isinstance(data, dict):
                 raise TypeError(
-                    f"feature data must be a `dict` when validating JSON, but {repr(data)} is a `{type(data).__name__}`"
+                    f"feature data must be a `dict` when validating JSON, but {data!r} is a `{type(data).__name__}`"
                 )
 
             def validation_error(
@@ -427,7 +427,7 @@ class Feature(BaseModel):
                 ) from None
             if t != "Feature":
                 raise type_property_error(
-                    "value_error", t, f"'type' property has wrong value {repr(t)} in"
+                    "value_error", t, f"'type' property has wrong value {t!r} in"
                 )
 
             # Remove the properties sub-dictionary so we can flatten it.
@@ -442,32 +442,28 @@ class Feature(BaseModel):
                     "value_error",
                     None,
                     "'properties' property has wrong type in",
-                    f", but {repr(properties)} is a `{type(properties).__name__}`",
+                    f", but {properties!r} is a `{type(properties).__name__}`",
                 )
 
             # Ensure there's nothing in data root level that repeats a valid model field.
             conflicts = [
-                f
-                for f in data.keys()
-                if f not in {"id", "bbox", "geometry", "properties"}
+                f for f in data if f not in {"id", "bbox", "geometry", "properties"}
             ]
             if conflicts:
                 raise validation_error(
                     "value_error",
                     properties,
-                    f"illegal top-level properties in feature JSON: {repr(conflicts)} (these properties may only be children of the 'properties' object)",
+                    f"illegal top-level properties in feature JSON: {conflicts!r} (these properties may only be children of the 'properties' object)",
                 )
 
             if properties:
                 # Check for field conflicts within the 'properties' sub-dictionary.
-                conflicts = [
-                    f for f in properties.keys() if f in {"id", "bbox", "geometry"}
-                ]
+                conflicts = [f for f in properties if f in {"id", "bbox", "geometry"}]
                 if conflicts:
                     raise validation_error(
                         "value_error",
                         properties,
-                        f"illegal properties in feature JSON: {repr(conflicts)} (these properties may only appear at the top level, but they are in the 'properties' object)",
+                        f"illegal properties in feature JSON: {conflicts!r} (these properties may only appear at the top level, but they are in the 'properties' object)",
                         "properties",
                     )
 
@@ -493,11 +489,7 @@ class Feature(BaseModel):
         # Determine if the schema allows any additional properties apart from the three basic ones,
         # "id", "bbox", and "geometry".
         may_have_properties = (
-            any(
-                f
-                for f in cls.model_fields.keys()
-                if f not in ["id", "bbox", "geometry"]
-            )
+            any(f for f in cls.model_fields if f not in ["id", "bbox", "geometry"])
             or cls.model_config.get("extra", None) != "forbid"
         )
 
@@ -631,7 +623,7 @@ class _FieldLevel(StrEnum):
 
     @staticmethod
     def classify(
-        cls: type[Feature],
+        model_class: type[Feature],
         value: JsonValue,
         in_object_properties: bool = False,
         *loc: int | str,
@@ -640,7 +632,7 @@ class _FieldLevel(StrEnum):
             return reduce(
                 lambda acc, x: _FieldLevel.combine(acc, x),
                 [
-                    _FieldLevel.classify(cls, v, in_object_properties, *loc, i)
+                    _FieldLevel.classify(model_class, v, in_object_properties, *loc, i)
                     for i, v in enumerate(value)
                 ],
                 _FieldLevel.UNKNOWN,
@@ -667,10 +659,10 @@ class _FieldLevel(StrEnum):
                 }:
                     continue
                 elif in_object_properties:
-                    new_level = _FieldLevel.classify(cls, k, True, *loc, k)
+                    new_level = _FieldLevel.classify(model_class, k, True, *loc, k)
                 elif k in ["minProperties", "maxProperties"]:
                     raise ValueError(
-                        f"unsupported JSON Schema keyword {repr(k)} at path {repr(loc)}: the keyword cannot be used at the top level of the `{cls.__name__}` schema"
+                        f"unsupported JSON Schema keyword {k!r} at path {loc!r}: the keyword cannot be used at the top level of the `{model_class.__name__}` schema"
                     )
                 elif k in {
                     "allOf",
@@ -683,10 +675,12 @@ class _FieldLevel(StrEnum):
                     "required",
                 }:
                     new_level = _FieldLevel.classify(
-                        cls, v, in_object_properties, *loc, k
+                        model_class, v, in_object_properties, *loc, k
                     )
                 elif k == "properties":
-                    new_level = _FieldLevel.classify(cls, v, True, *loc, "properties")
+                    new_level = _FieldLevel.classify(
+                        model_class, v, True, *loc, "properties"
+                    )
                 else:
                     new_level = _FieldLevel.UNKNOWN
                 field_level = _FieldLevel.combine(field_level, new_level)
@@ -815,5 +809,5 @@ def _merge_schemas(
         try:
             f = table[k]
         except KeyError as e:
-            raise RuntimeError(f"no schema merge mapping for key {repr(k)}") from e
+            raise RuntimeError(f"no schema merge mapping for key {k!r}") from e
         f(target_schema, v)
