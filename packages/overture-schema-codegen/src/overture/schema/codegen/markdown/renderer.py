@@ -438,7 +438,11 @@ def _expand_union_fields(
     by_name: dict[str, dict[object, list[AnnotatedField]]] = {}
     for annotated in spec.annotated_fields:
         model_ref = terminal_model_ref(annotated.field_spec.shape)
-        model_key = None if model_ref is None else model_ref.model.name
+        model_key = (
+            None
+            if model_ref is None or model_ref.starts_cycle
+            else (model_ref.model.name, _expandable_list_suffix(annotated.field_spec))
+        )
         by_name.setdefault(annotated.field_spec.name, {}).setdefault(
             model_key, []
         ).append(annotated)

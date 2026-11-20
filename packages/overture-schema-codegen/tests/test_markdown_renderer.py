@@ -1880,3 +1880,57 @@ class TestRenderUnionDeprecation:
             "`addr.street`",
             "`n` *(Circle)*",
         ]
+
+    def test_same_model_at_different_list_depths_expands_at_each_depth(self) -> None:
+        """Members nesting one model at different depths each expand at their own."""
+
+        class Addr(BaseModel):
+            street: str
+
+        class ShapeBase(BaseModel):
+            kind: str
+
+        class CircleShape(ShapeBase):
+            kind: Literal["circle"]
+            addr: Addr | None = None
+
+        class SquareShape(ShapeBase):
+            kind: Literal["square"]
+            addr: list[Addr] | None = None
+
+        names = [
+            row.split("|")[1].strip()
+            for row in _render_union_rows([CircleShape, SquareShape])
+        ]
+
+        assert names == [
+            "`kind`",
+            "`addr` *(Circle)*",
+            "`addr.street`",
+            "`addr[]` *(Square)*",
+            "`addr[].street`",
+        ]
+
+    def test_cyclic_member_listed_first_does_not_suppress_the_others_expansion(
+        self,
+    ) -> None:
+        """A self-referential member's row does not stand in for another member's."""
+
+        class ShapeBase(BaseModel):
+            kind: str
+
+        class CircleShape(ShapeBase):
+            kind: Literal["circle"]
+            peer: "CircleShape | None" = None
+
+        class SquareShape(ShapeBase):
+            kind: Literal["square"]
+            peer: CircleShape | None = Field(default=None, deprecated="Gone.")
+
+        names = [
+            row.split("|")[1].strip()
+            for row in _render_union_rows([CircleShape, SquareShape])
+        ]
+
+        # Control: the cyclic row itself expands nothing; only Square's does.
+        assert names.count("`peer.kind`") == 1
