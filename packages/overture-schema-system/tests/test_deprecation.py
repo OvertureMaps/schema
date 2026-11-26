@@ -8,8 +8,9 @@ Two consequences are tested here:
 - A model-constraint decorator returns a new subclass of the class it decorates. When it is applied
   over `@deprecated`, the returned class is the one the module exports, so it must declare the
   deprecation itself, and its own subclassing must not raise PEP 702's subclass warning.
-- The project JSON Schema generator marks a model `deprecated` only when the model declares it,
-  not when it inherits `__deprecated__` from a base.
+- JSON Schema marks a model `deprecated` only when the model declares it, not when it inherits
+  `__deprecated__` from a base, while a subclass can still mark itself deprecated through
+  `json_schema_extra`.
 """
 
 import warnings
@@ -18,7 +19,7 @@ from contextlib import contextmanager
 from typing import Any
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 from typing_extensions import deprecated
 
 from overture.schema.system.create_model import create_model
@@ -272,3 +273,15 @@ class TestSubclassOfDeprecated:
 
         assert defs["OldModel"].get("deprecated") is True
         assert "deprecated" not in defs["NewModel"]
+
+    def test_json_schema_keeps_deprecated_a_subclass_sets_itself(self) -> None:
+        @deprecated(MESSAGE)
+        class OldModel(BaseModel):
+            name: str
+
+        with pytest.warns(DeprecationWarning):
+
+            class NewModel(OldModel):
+                model_config = ConfigDict(json_schema_extra={"deprecated": True})
+
+        assert json_schema(NewModel).get("deprecated") is True
