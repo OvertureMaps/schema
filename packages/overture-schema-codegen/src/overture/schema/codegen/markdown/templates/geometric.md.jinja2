@@ -6,6 +6,6 @@ Spatial types for representing geographic features.
 
 | Type | Description |
 | -----: | ------------- |
-| `Geometry` | GeoJSON geometry value (Point, LineString, Polygon, etc.) |
+| `Geometry` | OGC Simple Features geometry (Point, LineString, Polygon, etc.) in a format-appropriate encoding: GeoJSON Geometry, WKB, or WKT |
 | `BBox` | Bounding box as 4 coordinate values: the array `[xmin, ymin, xmax, ymax]` (west, south, east, north), or an object with keys `xmin`, `ymin`, `xmax` and `ymax` |
 | `GeometryType` | Enumeration of geometry types: {{ geometry_types }} |
