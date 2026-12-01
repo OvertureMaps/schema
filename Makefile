@@ -1,4 +1,4 @@
-.PHONY: default uv-sync clean-pyspark generate-pyspark check check-namespace test-all test test-only doclint doclint-only doctest doctest-only mypy mypy-only lint-only format update-baselines
+.PHONY: default uv-sync clean-pyspark generate-pyspark check check-namespace test-all test test-only doclint doclint-only doctest doctest-only mypy mypy-only lint-only format update-baselines changelog
 
 TESTMON ?= --testmon
 
@@ -118,3 +118,34 @@ format:
 
 update-baselines:
 	@uv run pytest --update-baselines -m baseline -q packages/
+
+# Fold changelog.d/ fragments into CHANGELOG.md -- the release-time step in
+# docs/versioning.md. Each package with fragments is built at the version in
+# its own pyproject.toml, which the bump commit set. PACKAGE=<dir under
+# packages/> restricts the build to that package. towncrier takes the version from the command line
+# (the shared config has none) and consumes the fragments, so a package whose
+# CHANGELOG.md already has a section for its version is refused: a build would
+# add a second one. DATE defaults to today.
+changelog:
+	@builds=; refused=; \
+	for d in packages/$(if $(PACKAGE),$(PACKAGE),*)/; do \
+		d=$${d%/}; \
+		test -f "$$d/pyproject.toml" || { echo "ERROR: no package at $$d" >&2; exit 1; }; \
+		v=$$(sed -n 's/^version = "\(.*\)"$$/\1/p' "$$d/pyproject.toml" | head -n 1); \
+		test -n "$$v" || { echo "ERROR: no version in $$d/pyproject.toml" >&2; exit 1; }; \
+		[ -n "$$(ls -A "$$d/changelog.d" 2>/dev/null | grep -vFx README.md)" ] || continue; \
+		if grep -qs "^## \[$$v\]" "$$d/CHANGELOG.md"; then \
+			echo "ERROR: $$d/CHANGELOG.md already has a ## [$$v] section" >&2; \
+			refused=1; \
+		fi; \
+		builds="$$builds $$d=$$v"; \
+	done; \
+	if [ -n "$$refused" ]; then \
+		echo "Nothing was built. Raise the version in pyproject.toml first. While a package is held at a released version, build the others one at a time with PACKAGE=<package>." >&2; \
+		exit 1; \
+	fi; \
+	test -n "$$builds" || { echo "ERROR: no package $(if $(PACKAGE),$(PACKAGE) ,)has changelog fragments" >&2; exit 1; }; \
+	for build in $$builds; do \
+		d=$${build%=*}; v=$${build#*=}; \
+		uv run towncrier build --config pyproject.toml --dir "$$d" --version "$$v" --yes $(if $(DATE),--date $(DATE)) || exit 1; \
+	done
