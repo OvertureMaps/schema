@@ -142,6 +142,19 @@ def _collect(ref: str = "HEAD") -> dict[str, Any]:
     return {r.package: r for r in iv.collect(ref)}
 
 
+def _manifest(root: Path, package: str) -> str:
+    return (root / "packages" / package / "pyproject.toml").read_text()
+
+
+def _edit(root: Path, package: str, old: str, new: str) -> None:
+    path = root / "packages" / package / "pyproject.toml"
+    path.write_text(path.read_text().replace(old, new))
+
+
+def _table_row(out: str, package: str) -> str:
+    return next(line for line in out.splitlines() if line.startswith(f"| `{package}`"))
+
+
 _INDEPENDENT: dict[str, list[str]] = {"alpha": [], "beta": [], "gamma": []}
 
 
@@ -196,6 +209,79 @@ def test_render_lists_every_package(workspace: Workspace) -> None:
     assert "| `overture-schema-system` | - | 2.0.0 | - |" in table
     # Floors are written by `--apply`, where its diff shows them; the table omits them.
     assert ">=" not in table
+    assert "[^hand]" not in table
+
+
+def test_a_version_raised_by_hand_is_the_version_shown(workspace: Workspace) -> None:
+    """The table shows what `--apply` leaves, footnoted where it is not the inference."""
+    root = workspace(["overture-schema-theme-base/changelog.d/1.misc.md"])
+    _edit(root, _THEME, 'version = "2.0.0"', 'version = "3.0.0"')
+    _commit(root, "build: take the theme to 3.0.0 by hand")
+    rows = _collect()
+    assert (rows[_THEME].bump, rows[_THEME].version) == ("major", "3.0.0")
+    assert rows["overture-schema"].floors == [f"{_THEME}>=3.0.0"]
+    table = iv.render(list(rows.values()))
+    assert f"| `{_THEME}` | major | 2.0.0 → 3.0.0[^hand] |" in table
+    assert "\n[^hand]: " in table
+    # The dependent's version is the cascade's inference, so it has no footnote mark.
+    assert "| `overture-schema` | major | 2.0.0 → 3.0.0 |" in table
+
+
+@pytest.mark.parametrize(
+    ("fragments", "raised", "bump", "dependent"),
+    [
+        pytest.param(["1.misc"], "3.0.0", "major", "3.0.0", id="to-major"),
+        pytest.param(["1.misc"], "2.1.0", "minor", "2.1.0", id="to-minor"),
+        pytest.param(["1.misc"], "2.0.5", "patch", "2.0.1", id="further-patch"),
+        pytest.param([], "2.1.0", "minor", "2.1.0", id="no-fragments"),
+        pytest.param(["1.breaking"], "2.1.0", "major", "3.0.0", id="below-inferred"),
+    ],
+)
+def test_a_version_raised_by_hand_cascades_its_bump(
+    workspace: Workspace,
+    fragments: list[str],
+    raised: str,
+    bump: str,
+    dependent: str,
+) -> None:
+    """Dependents take the class of the step from the last tag to the raised version."""
+    common = "overture-schema-common"
+    root = workspace([f"{common}/changelog.d/{name}.md" for name in fragments])
+    _edit(root, common, 'version = "2.0.0"', f'version = "{raised}"')
+    _commit(root, "build: raise common by hand")
+    rows = _collect()
+    assert rows[common].bump == bump
+    assert (rows[_THEME].bump, rows[_THEME].version) == (bump, dependent)
+    assert (rows["overture-schema-pyspark"].bump, rows["overture-schema"].bump) == (
+        bump,
+        bump,
+    )
+
+
+def test_a_dependent_keeps_its_own_class_above_a_hand_raised_dependency(
+    workspace: Workspace,
+) -> None:
+    root = workspace(["overture-schema-theme-base/changelog.d/1.feature.md"])
+    _edit(root, "overture-schema-common", 'version = "2.0.0"', 'version = "2.0.1"')
+    _commit(root, "build: raise common by hand")
+    rows = _collect()
+    assert (rows[_THEME].bump, rows[_THEME].version) == ("minor", "2.1.0")
+    assert rows["overture-schema-cli"].bump == "patch"
+
+
+@pytest.mark.parametrize("name", ["758.feature.1.md", "12.chore.md", "13.misc.txt"])
+def test_a_file_that_is_not_a_fragment_is_an_error(
+    workspace: Workspace, name: str
+) -> None:
+    """Skipping it would leave its package without the bump it asks for."""
+    workspace([f"alpha/changelog.d/{name}"], _INDEPENDENT)
+    with pytest.raises(SystemExit, match=f"alpha/changelog.d/{name}"):
+        iv.collect("HEAD")
+
+
+def test_readme_and_dotfiles_are_not_fragments(workspace: Workspace) -> None:
+    workspace(["alpha/changelog.d/.gitkeep"], _INDEPENDENT)
+    assert {r.bump for r in _collect().values()} == {None}
 
 
 def test_a_bumped_dependency_cascades_to_every_dependent(workspace: Workspace) -> None:
@@ -292,10 +378,175 @@ def test_the_table_passes_the_major_cascade_check(workspace: Workspace) -> None:
     assert gate.check_major_cascade(manifests(after=False), unbumped)
 
 
-@pytest.fixture
-def release(workspace: Workspace) -> Path:
-    """A release branch off `base` with a `misc` fragment on `overture-schema-common`."""
+def test_apply_writes_each_version_and_floor(workspace: Workspace) -> None:
+    root = workspace(["overture-schema-common/changelog.d/1.feature.md"])
+    assert 'version = "2.0.0"' in _manifest(root, "overture-schema-common")
+    assert iv.main(["--apply"]) == 0
+    base = _manifest(root, "overture-schema-theme-base")
+    assert 'version = "2.1.0"' in base
+    assert '"overture-schema-common>=2.1.0"' in base
+    assert '"overture-schema-system>=2.0.0"' in base
+    assert 'version = "2.0.0"' in _manifest(root, "overture-schema-system")
+
+
+@pytest.mark.parametrize("argv", [[], ["--apply"]], ids=["print", "apply"])
+def test_a_ref_that_is_not_a_commit_is_an_error(
+    workspace: Workspace, argv: list[str]
+) -> None:
+    workspace([], _INDEPENDENT)
+    with pytest.raises(SystemExit, match="--ref nope is not a commit"):
+        iv.main(["--ref", "nope", *argv])
+
+
+def test_apply_refuses_a_ref_other_than_head(workspace: Workspace) -> None:
+    """Writing another commit's table into this checkout ignores what the checkout has."""
+    root = workspace(["overture-schema-common/changelog.d/1.feature.md"])
+    _git(root, "commit", "-q", "--allow-empty", "-m", "chore: a later commit")
+    with pytest.raises(SystemExit, match="HEAD"):
+        iv.main(["--apply", "--ref", "HEAD~1"])
+    assert 'version = "2.0.0"' in _manifest(root, "overture-schema-common")
+
+
+def test_apply_accepts_another_name_for_head(workspace: Workspace) -> None:
+    root = workspace(["overture-schema-common/changelog.d/1.feature.md"])
+    _git(root, "branch", "same")
+    assert iv.main(["--apply", "--ref", "same"]) == 0
+    assert 'version = "2.1.0"' in _manifest(root, "overture-schema-common")
+
+
+def test_without_apply_the_working_tree_is_untouched(workspace: Workspace) -> None:
+    root = workspace(["overture-schema-common/changelog.d/1.feature.md"])
+    iv.main([])
+    assert 'version = "2.0.0"' in _manifest(root, "overture-schema-common")
+
+
+def test_apply_never_lowers_a_version_or_a_floor(workspace: Workspace) -> None:
+    """A version or floor raised by hand on the release branch stays."""
     root = workspace(["overture-schema-common/changelog.d/1.misc.md"])
-    _git(root, "branch", "base", "HEAD~1")
-    _git(root, "checkout", "-q", "-b", "release")
-    return root
+    _edit(root, "overture-schema-theme-base", 'version = "2.0.0"', 'version = "3.0.0"')
+    _edit(
+        root,
+        "overture-schema-theme-base",
+        '"overture-schema-common>=2.0.0"',
+        '"overture-schema-common>=2.5.0"',
+    )
+    iv.main(["--apply"])
+    base = _manifest(root, "overture-schema-theme-base")
+    assert 'version = "3.0.0"' in base
+    assert '"overture-schema-common>=2.5.0"' in base
+    assert 'version = "2.0.1"' in _manifest(root, "overture-schema-common")
+
+
+def test_apply_raises_floors_to_a_hand_set_dependency_version(
+    workspace: Workspace,
+) -> None:
+    """A dependency's version raised by hand above the table's sets its dependents' floors."""
+    root = workspace(["overture-schema-common/changelog.d/1.misc.md"])
+    _edit(root, "overture-schema-common", 'version = "2.0.0"', 'version = "2.1.0"')
+    iv.main(["--apply"])
+    assert 'version = "2.1.0"' in _manifest(root, "overture-schema-common")
+    cli = _manifest(root, "overture-schema-cli")
+    assert '"overture-schema-common>=2.1.0"' in cli
+    # Not committed yet, and the cascade takes its class all the same.
+    assert 'version = "2.1.0"' in cli
+
+
+def test_apply_leaves_a_longer_dependency_name_alone(workspace: Workspace) -> None:
+    """Raising `overture-schema` does not touch `overture-schema-cli`."""
+    root = workspace(
+        ["overture-schema/changelog.d/1.feature.md"],
+        {
+            "overture-schema": [],
+            "overture-schema-cli": [],
+            "app": ["overture-schema", "overture-schema-cli"],
+        },
+    )
+    iv.main(["--apply"])
+    app = _manifest(root, "app")
+    assert '"overture-schema>=2.1.0"' in app
+    assert '"overture-schema-cli>=2.0.0"' in app
+
+
+_THEME = "overture-schema-theme-base"
+_OLD_FLOOR = '"overture-schema-common>=2.0.0"'
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        pytest.param(
+            _OLD_FLOOR,
+            '"overture-schema-common >= 2.0.0"',
+            "overture-schema-theme-base.*overture-schema-common",
+            id="spaced-floor",
+        ),
+        pytest.param(
+            _OLD_FLOOR,
+            '"overture-schema-common"',
+            "overture-schema-theme-base.*overture-schema-common",
+            id="no-floor",
+        ),
+        pytest.param(
+            'version = "2.0.0"',
+            "version = '2.0.0'",
+            "overture-schema-theme-base.*version",
+            id="version",
+        ),
+    ],
+)
+def test_apply_fails_on_a_line_it_cannot_write(
+    workspace: Workspace, old: str, new: str, message: str
+) -> None:
+    """Skipping it would leave the table claiming a write that did not happen."""
+    root = workspace(["overture-schema-common/changelog.d/1.misc.md"])
+    _edit(root, _THEME, old, new)
+    _commit(root, "style: another form")
+    with pytest.raises(SystemExit, match=message):
+        iv.main(["--apply"])
+    # Nothing is written, the packages ahead of the failing one included.
+    assert 'version = "2.0.0"' in _manifest(root, "overture-schema-common")
+
+
+def _shallow_clone(
+    root: Path, monkeypatch: pytest.MonkeyPatch, filler: int = 0
+) -> Path:
+    """A depth-1 clone of `root`, the shape of `actions/checkout`'s default.
+
+    The release tags sit behind the clone's one commit, `filler` further back.
+    """
+    for n in range(filler):
+        _git(root, "commit", "-q", "--allow-empty", "-m", f"chore: filler {n}")
+    shallow = root.parent / f"{root.name}-shallow"
+    _git(root, "clone", "-q", "--depth=1", f"file://{root}", str(shallow))
+    monkeypatch.chdir(shallow)
+    return shallow
+
+
+@pytest.mark.parametrize(
+    "filler", [0, iv._FIRST_DEEPENING + 8], ids=["one-round", "two-rounds"]
+)
+def test_a_shallow_clone_is_deepened_to_the_release_tags(
+    workspace: Workspace,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    filler: int,
+) -> None:
+    root = workspace(["overture-schema-common/changelog.d/1.feature.md"])
+    assert iv.main([]) == 0
+    expected = capsys.readouterr().out
+    assert "2.0.0 → 2.1.0" in expected
+    shallow = _shallow_clone(root, monkeypatch, filler)
+    assert iv.main(["--apply"]) == 0
+    assert capsys.readouterr().out == expected
+    assert 'version = "2.1.0"' in _manifest(shallow, "overture-schema-common")
+
+
+def test_a_shallow_clone_that_cannot_fetch_fails_loudly(
+    workspace: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Missing history is an error, never a package that reads as unreleased."""
+    root = workspace(["overture-schema-common/changelog.d/1.feature.md"])
+    shallow = _shallow_clone(root, monkeypatch)
+    _git(shallow, "remote", "remove", "origin")
+    with pytest.raises(SystemExit, match="fetch-depth: 0"):
+        iv.main(["--apply"])
