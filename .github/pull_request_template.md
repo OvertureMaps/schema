@@ -46,9 +46,3 @@ TODO.
 4. [ ] Update in-schema documentation using plain English written in complete sentences, if an update is required.
 5. [ ] Update Docusaurus documentation, if an update is required.
 6. [ ] Review change with Overture technical writer to ensure any advanced documentation needs will be taken care of, unless the change is trivial and would not affect the documentation.
-
-# Documentation website
-
-*Update the hyperlink below to put the pull request number in.*
-
-[Docs preview for this PR.](https://dfhx9f55j8eg5.cloudfront.net/pr/<PUT THE PR # HERE>)
