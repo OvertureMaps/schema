@@ -51,4 +51,4 @@ TODO.
 
 *Update the hyperlink below to put the pull request number in.*
 
-[Docs preview for this PR.](https://dfhx9f55j8eg5.cloudfront.net/pr/<PUT THE PR # HERE>)
+[Docs preview for this PR.](https://staging.overturemaps.org/schema/pr/<PUT THE PR # HERE>/schema/index.html)
