@@ -2,7 +2,7 @@
 
 Use this tutorial to install the Overture schema packages, validate a real Overture
 feature, and work with it in Python. You'll use one record throughout: the Empire State
-Building, from the `2026-11-18.0` Overture release. You should know some Python, but you
+Building, from the `latest` Overture release. You should know some Python, but you
 don't need to know [Pydantic](https://docs.pydantic.dev/latest/).
 
 ## What you're installing
@@ -52,7 +52,7 @@ models can slot in. Most of the tooling does depend on `common`, though: `cli` a
 
 ## Prerequisites
 
-- **Python 3.10 or newer.** If you use `uv`, you don't need to install Python yourself.
+- **Python 3.11 or newer.** If you use `uv`, you don't need to install Python yourself.
   `uv` fetches a suitable one if your system Python is too old.
 - **[`uv`](https://docs.astral.sh/uv/getting-started/installation/) or `pip`.** This guide
   writes commands for `uv`. See [Install from PyPI](#install-from-pypi) for both.
@@ -171,7 +171,7 @@ uv run overture-schema validate guides/examples/buildings/empire-state-building.
 ✓ Successfully validated guides/examples/buildings/empire-state-building.json
 ```
 
-That file is the Empire State Building's record from the `2026-11-18.0` Overture release,
+That file is the Empire State Building's record from the `latest` Overture release,
 written out as GeoJSON. Here it is with the coordinates, `names`, and `sources` shortened:
 
 ```json

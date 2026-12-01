@@ -103,25 +103,6 @@ from `schema/`, and the sample features come from `examples/`. See
 the published data should land in the Pydantic models *and* in the YAML, so the two
 definitions stay in step for as long as both are live.
 
-## Project history
-
-The schema working group opened this repository in January 2023, and the artifacts of
-every phase of development are still here. 
-
-| | |
-|---|---|
-| **Jan 2023** | Repository created as `schema-wg`, chartered to design the data schema and GERS. |
-| **Mar 2023** | The schema takes shape as JSON Schema written in YAML: `schema/`, `examples/`, `counterexamples/`, and `test.sh` all arrive together. |
-| **Aug 2023** | The Schema Task Force writes a *doctrine* on top of the project's tenets, to aim the work at a vision rather than react week to week. |
-| **Jul 2024** | Overture data reaches general availability. |
-| **Jul 2025** | Pydantic rewrite begins. |
-| **Nov 2025** | `packages/` are merged to main. The Pydantic schema and the YAML schema are developed in parallel. |
-| **Aug 2026** | Repository docs consolidated into the guides listed above. |
-| **Sep 2026** | Version 2.0.0 of the packages published to PyPI. |
-| **Dec 2026** | `schema/`, `examples/`, and `counterexamples/` scheduled for removal. |
-
-1,788 commits from 71 contributors.
-
 ### The tenets and the doctrine
 
 The working group set down six tenets early on, under the heading *"These are our tenets
