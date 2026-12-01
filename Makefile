@@ -121,7 +121,8 @@ update-baselines:
 
 # Fold changelog.d/ fragments into CHANGELOG.md -- the release-time step in
 # docs/versioning.md. Each package with fragments is built at the version in
-# its own pyproject.toml, which the bump commit set. PACKAGE=<dir under packages/> restricts
+# its own pyproject.toml, which is the version scripts/infer_versions.py
+# inferred and the bump commit set. PACKAGE=<dir under packages/> restricts
 # the build to that package. towncrier takes the version from the command line
 # (the shared config has none) and consumes the fragments, so a package whose
 # CHANGELOG.md already has a section for its version is refused: a build would
@@ -143,7 +144,7 @@ changelog:
 		builds="$$builds $$d=$$v"; \
 	done; \
 	if [ -n "$$refused" ]; then \
-		echo "Nothing was built. Raise the version in pyproject.toml first. While a package is held at a released version, build the others one at a time with PACKAGE=<package>." >&2; \
+		echo "Nothing was built. Run 'uv run --script scripts/infer_versions.py --apply' first, or raise the version in pyproject.toml. While a package is held at a released version, build the others one at a time with PACKAGE=<package>." >&2; \
 		exit 1; \
 	fi; \
 	test -n "$$builds" || { echo "ERROR: no package $(if $(PACKAGE),$(PACKAGE) ,)has changelog fragments" >&2; exit 1; }; \

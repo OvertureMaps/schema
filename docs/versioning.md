@@ -180,7 +180,8 @@ changes that package, whether or not it bumps the version.
 
 1. Set the version in each released package's `pyproject.toml`, and raise the
    floors its bump implies, then fold the fragments of every package into its
-   `CHANGELOG.md` from the repo root:
+   `CHANGELOG.md` from the repo root. `uv run --script scripts/infer_versions.py`
+   prints the version the fragments imply for each package:
 
    ```bash
    uv lock
@@ -249,8 +250,15 @@ again on top. Keep the build in the last commit of the branch,
 
 2. Reconcile the version table. For each package, compare
    `git log <package>-v<last-released>..origin/main -- packages/<package>` with its
-   fragments. A package that gained a change and is not bumped needs its
-   `pyproject.toml` version set to `<version>` and `uv lock`.
+   fragments. `uv run --script scripts/infer_versions.py --ref origin/main` prints
+   the bump the fragments imply for each package; set each version it lists, then
+   run `uv lock`. It also cascades each bump to every dependent, transitively, at
+   the highest class among a package's dependencies and its own fragments, so
+   raise each dependent's floor on a bumped dependency to the new version.
+   `overture-schema-pyspark` follows `overture-schema` although it does not
+   declare it, because its wheel bundles code generated from the umbrella's
+   models; it has no floor to raise. Floors raised for any other reason are not
+   inferred and stay a manual comparison.
 3. Rebuild and commit:
 
    ```bash
