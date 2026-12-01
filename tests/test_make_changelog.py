@@ -15,9 +15,9 @@ import pytest
 _MAKEFILE = Path(__file__).resolve().parent.parent / "Makefile"
 
 
-def _package(root: Path, changelog: str) -> None:
-    """Create `packages/pkg` at version 2.0.0 with one fragment and `changelog`."""
-    package = root / "packages" / "pkg"
+def _package(root: Path, changelog: str, name: str = "pkg") -> None:
+    """Create `packages/<name>` at version 2.0.0 with one fragment and `changelog`."""
+    package = root / "packages" / name
     (package / "changelog.d").mkdir(parents=True)
     (package / "changelog.d" / "1.misc.md").write_text("x\n")
     (package / "pyproject.toml").write_text('[project]\nversion = "2.0.0"\n')
@@ -62,6 +62,18 @@ def test_a_version_already_in_the_changelog_is_not_built_again(
     result, calls = _make_changelog(tmp_path)
     assert result.returncode != 0
     assert "already has a ## [2.0.0] section" in result.stderr
+    assert "--apply" in result.stderr
+    assert calls == ""
+
+
+def test_one_refused_package_stops_the_run_before_any_build(tmp_path: Path) -> None:
+    """A build consumes fragments, so none starts while a later package would fail."""
+    _package(tmp_path, "# Changelog\n", name="aaa")
+    _package(tmp_path, "## [2.0.0] - 2026-01-01\n", name="bbb")
+    result, calls = _make_changelog(tmp_path)
+    assert result.returncode != 0
+    assert "packages/bbb/CHANGELOG.md already has" in result.stderr
+    assert "Nothing was built" in result.stderr
     assert calls == ""
 
 
