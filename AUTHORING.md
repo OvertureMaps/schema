@@ -1325,7 +1325,7 @@ class Building(OvertureFeature):
 
 #### Migrating from JSON Schema
 
-If you're familiar with JSON Schema files (like `schema/schema.yaml`), this section helps translate those patterns to Pydantic models.
+If you're familiar with JSON Schema files (like the YAML schema this repository used before the Pydantic models), this section helps translate those patterns to Pydantic models.
 
 ##### How $defs and $ref Translate
 

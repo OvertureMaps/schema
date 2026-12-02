@@ -94,7 +94,8 @@ as a release asset. This is the Pydantic-generated unified JSON Schema for the
 whole official Overture schema, generated at release time by
 `$ overture-schema json-schema --tag overture`. Including `overture-schema.json`
 as a release artifact provides a bridge for any consumers who were using the
-now-deprecated hand-authored YAML-mastered JSON Schema under `schema/` and want
+hand-authored YAML JSON Schema that used to live under `schema/` (removed in
+December 2026) and want
 to continue consuming JSON Schema. We attach this artifact only to the umbrella
 `overture-schema` release, not for any other package.
 
