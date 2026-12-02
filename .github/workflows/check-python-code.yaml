@@ -39,6 +39,11 @@ jobs:
         include:
           - python: "3.10"
             resolution: lowest-direct
+          # 3.15 is a locked cell like those in the list above. It is added here
+          # rather than in the list so it does not overlap vnext's edit of that
+          # list; move it into the list once vnext has merged.
+          - python: "3.15"
+            resolution: locked
 
     permissions:
       contents: read
