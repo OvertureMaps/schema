@@ -1,3 +1,15 @@
+## [2.1.0] - 2026-12-03
+
+### Documentation
+
+- Converted the CLI's `Args` docstring sections to numpydoc `Parameters`, with types copied from the annotations. ([#804](https://github.com/OvertureMaps/schema/issues/804))
+
+### Miscellaneous
+
+- Raised the minimum pydantic version to 2.14.4, matching `overture-schema-system`. ([#674](https://github.com/OvertureMaps/schema/issues/674), [#810](https://github.com/OvertureMaps/schema/issues/810))
+- Typed `introspect_union`'s argument as `TypeForm[object]`, [PEP 747](https://peps.python.org/pep-0747/)'s type for a type expression, instead of `Any`. ([#794](https://github.com/OvertureMaps/schema/issues/794))
+
+
 ## [2.0.0] - 2026-09-02
 
 ### Bug Fixes
