@@ -622,6 +622,36 @@ class Place(OvertureFeature):
 - **`max_length`**: Maximum string length
 - **`pattern`**: Regular expression pattern (regex)
 
+##### Deprecating Fields and Models
+
+Mark a field with `Field(deprecated=...)` and a model with the `deprecated` decorator.
+The message should say what to use instead.
+
+```python
+from typing import Annotated
+
+from pydantic import BaseModel, Field
+from typing_extensions import deprecated
+
+
+class Building(BaseModel):
+    levels: Annotated[int | None, Field(deprecated="Use `num_floors` instead.")] = None
+    num_floors: int | None = None
+
+
+@deprecated("Use `Building` instead.")
+class Structure(BaseModel):
+    height: float | None = None
+```
+
+The generated Markdown reference shows the message next to a deprecated field and at the
+top of a deprecated model's page. A deprecated member of a discriminated union is
+announced on the union's page. JSON Schema marks both `"deprecated": true`.
+
+Deprecating a model does not deprecate its subclasses, though defining one raises a
+`DeprecationWarning`, which fails a test run under `-W error`. A field whose type is a
+deprecated model is not itself marked deprecated: mark that field too if it is going away.
+
 #### Collections and Lists
 
 ##### Basic List Fields
