@@ -1719,6 +1719,58 @@ class TestRenderFeatureDeprecation:
         assert old_line.replace("\\|", "").count("|") == 4
 
 
+class TestRenderUnionMemberBanner:
+    """A deprecated union member is announced on the union's page."""
+
+    def test_each_deprecated_member_gets_a_banner_naming_it(self) -> None:
+        """One admonition per deprecated member, above the union's description."""
+
+        class ShapeBase(BaseModel):
+            kind: str
+
+        @deprecated("Use `Disc` instead.")
+        class CircleShape(ShapeBase):
+            kind: Literal["circle"]
+
+        @deprecated("Use `Rect` instead.")
+        class SquareShape(ShapeBase):
+            kind: Literal["square"]
+
+        class TriangleShape(ShapeBase):
+            kind: Literal["triangle"]
+
+        union = Annotated[
+            CircleShape | SquareShape | TriangleShape,
+            Field(description="Any shape."),
+        ]
+
+        result = render_model(extract_union("Shape", union))
+
+        assert result.count(":::warning[") == 2
+        circle = ":::warning[Deprecated: CircleShape]\n\nUse `Disc` instead.\n\n:::"
+        square = ":::warning[Deprecated: SquareShape]\n\nUse `Rect` instead.\n\n:::"
+        assert result.index(circle) < result.index(square) < result.index("Any shape.")
+
+    def test_deprecated_common_base_banners_no_member(self) -> None:
+        """Members of a deprecated base are not deprecated, so nothing is announced."""
+
+        @deprecated("Gone.")
+        class ShapeBase(BaseModel):
+            kind: str
+
+        with pytest.warns(DeprecationWarning):
+
+            class CircleShape(ShapeBase):
+                kind: Literal["circle"]
+
+            class SquareShape(ShapeBase):
+                kind: Literal["square"]
+
+        union = Annotated[CircleShape | SquareShape, Field()]
+
+        assert ":::warning" not in render_model(extract_union("Shape", union))
+
+
 class _ShapeBase(BaseModel):
     """Common base for the deprecation union fixtures."""
 

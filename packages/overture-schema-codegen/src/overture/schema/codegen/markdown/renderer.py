@@ -487,6 +487,32 @@ def _union_field_row(
     return row
 
 
+class _DeprecationBanner(TypedDict):
+    """Template context for one deprecation admonition."""
+
+    title: str
+    message: str
+
+
+def _deprecation_banners(spec: ModelSpec) -> list[_DeprecationBanner]:
+    """Return the admonitions announcing deprecation on a feature page.
+
+    A model announces its own deprecation. A union has no page per member, so
+    its page announces each deprecated member by name.
+    """
+    if isinstance(spec, UnionSpec):
+        titled = [
+            (f"Deprecated: {m.spec.name}", m.spec.deprecated) for m in spec.member_specs
+        ]
+    else:
+        titled = [("Deprecated", spec.deprecated)]
+    return [
+        {"title": title, "message": message}
+        for title, message in titled
+        if message is not None
+    ]
+
+
 def render_model(
     spec: ModelSpec,
     link_ctx: LinkContext | None = None,
@@ -521,6 +547,7 @@ def render_model(
 
     return template.render(
         model=spec,
+        deprecation_banners=_deprecation_banners(spec),
         fields=fields,
         constraints=constraint_descriptions,
         examples=formatted_examples,
