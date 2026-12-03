@@ -16,7 +16,8 @@ Resolved lines are set to one value in all three versions of the file, and git
 merges what is left.
 
 Paths that then merge cleanly are written and staged. Paths that still
-conflict are left untouched, and the exit status is 1.
+conflict, or that repeat a key or use a floor form other than a plain
+`>=X.Y.Z`, are left untouched, and the exit status is 1.
 """
 
 from __future__ import annotations
@@ -46,13 +47,16 @@ def _match(line: str) -> re.Match[str] | None:
     return None
 
 
-def _versions(text: str) -> dict[str, Version]:
+def _versions(text: str) -> dict[str, Version] | None:
+    """Map each release-metadata key to its version, or None when a key repeats."""
     found: dict[str, Version] = {}
     for line in text.splitlines():
         match = _match(line)
         if match:
-            a, b, c = (int(match.group(i)) for i in (3, 4, 5))
-            found.setdefault(match.group("key"), (a, b, c))
+            key = match.group("key")
+            if key in found:
+                return None
+            found[key] = tuple(int(match.group(i)) for i in (3, 4, 5))  # type: ignore[assignment]
     return found
 
 
@@ -108,8 +112,10 @@ def resolve(base: str, ours: str, theirs: str) -> str | None:
         The merged file, or None when lines other than versions and
         workspace floors conflict.
     """
-    base_versions = _versions(base)
-    ours_versions, theirs_versions = _versions(ours), _versions(theirs)
+    all_versions = [_versions(text) for text in (base, ours, theirs)]
+    if any(versions is None for versions in all_versions):
+        return None
+    base_versions, ours_versions, theirs_versions = all_versions  # type: ignore[misc]
     pinned: dict[str, Version] = {}
     for key in ours_versions.keys() | theirs_versions.keys():
         value = _combine(

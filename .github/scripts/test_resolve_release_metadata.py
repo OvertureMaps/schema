@@ -71,6 +71,12 @@ def test_diverging_versions_are_not_resolved() -> None:
     assert rrm.resolve(BASE, RELEASED, lowered) is None
 
 
+def test_repeated_key_is_not_resolved() -> None:
+    doubled = RELEASED + 'version = "2.1.0"\n'
+
+    assert rrm.resolve(BASE, doubled, PYTHON_311) is None
+
+
 def test_conflict_outside_release_metadata_is_not_resolved() -> None:
     renamed = RELEASED.replace(">=3.10", ">=3.12")
 
