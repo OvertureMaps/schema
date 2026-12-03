@@ -2,6 +2,7 @@
 
 import logging
 import sys
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -216,7 +217,9 @@ def flatten_model_instance(
     rows: list[tuple[str, Any]] = []
     for field_name, field_info in type(instance).model_fields.items():
         key = resolve_field_alias(field_name, field_info)
-        value = getattr(instance, field_name)
+        # Attribute access on a deprecated field warns; reading it to document
+        # it is not a use.
+        value = instance.__dict__[field_name]
         full_key = f"{prefix}{key}" if prefix else key
 
         if isinstance(value, BaseModel):
@@ -353,7 +356,13 @@ def load_examples(
     records = []
     for raw in raw_examples:
         try:
-            instance = validate_example(validation_type, raw, model_fields=model_fields)
+            # Building an example of a deprecated model is documenting it, so
+            # the warning that instantiating it raises is noise.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)
+                instance = validate_example(
+                    validation_type, raw, model_fields=model_fields
+                )
         except ValidationError as e:
             log.warning(
                 "Skipping invalid example for %s in %s: %s",
