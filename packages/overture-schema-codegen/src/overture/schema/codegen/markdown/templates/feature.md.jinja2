@@ -1,12 +1,12 @@
 # {{ model.name }}
-{% if model.deprecated %}
+{% for banner in deprecation_banners %}
 
-:::warning[Deprecated]
+:::warning[{{ banner.title }}]
 
-{{ model.deprecated }}
+{{ banner.message }}
 
 :::
-{% endif %}
+{% endfor %}
 {% if model.description %}
 
 {{ model.description | linkify_urls }}
