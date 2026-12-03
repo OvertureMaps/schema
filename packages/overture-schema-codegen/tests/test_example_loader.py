@@ -3,6 +3,7 @@
 import logging
 import sys
 import types
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 from textwrap import dedent
@@ -11,6 +12,7 @@ from typing import Annotated, Literal
 import pytest
 from pydantic import BaseModel, ConfigDict, Field, Tag, ValidationError
 from shapely.geometry import Point
+from typing_extensions import deprecated
 
 from overture.schema.buildings.building import Building
 from overture.schema.codegen.extraction.examples import (
@@ -677,6 +679,28 @@ class TestIntegration:
             assert isinstance(validated, BaseModel), (
                 f"Example {idx}: Expected BaseModel"
             )
+
+
+class TestDeprecatedExamples:
+    """Loading a deprecated model's examples is not a use of the model."""
+
+    def test_deprecated_model_and_field_load_without_warning(
+        self, mock_project: MockProject
+    ) -> None:
+        """Neither validating nor reading the example raises under `-W error`."""
+
+        @deprecated("Use `New` instead.")
+        class Old(BaseModel):
+            name: str = Field(deprecated="Use `title` instead.")
+
+        mock_project.write_pyproject('[[examples.Old]]\nname = "x"\n')
+        Old.__module__ = mock_project.mod_name
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            records = load_examples(Old, "Old", ["name"])
+
+        assert [record.rows for record in records] == [[("name", "x")]]
 
 
 class TestAugmentMissingFields:

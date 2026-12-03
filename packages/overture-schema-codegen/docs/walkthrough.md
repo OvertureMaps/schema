@@ -339,19 +339,21 @@ parent of all three members.
 
 The extractor calls `extract_model(TransportationSegment)` to get the shared field set.
 Fields like `id`, `geometry`, `version`, `sources`, and `subtype` appear in the common
-base. These become shared `AnnotatedField` entries with `variant_sources=None`.
+base. These become shared `AnnotatedField` entries with `variant_sources=None`. The
+exception is a base field that a member redeclares with a different deprecation: it
+splits into rows tagged with the members each one covers.
 
 Then it extracts each member: `RoadSegment`, `RailSegment`, `WaterSegment`. Each result
 is retained on the `UnionSpec` as a `MemberSpec(member_cls, spec)` so consumers don't
-re-extract. Fields not in the shared set are variant-specific, deduplicated by
-`(name, structural_fingerprint)` where the fingerprint walks the field's `FieldShape`
-tree, capturing every wrapper layer plus the terminal type. If `RoadSegment` and
-`WaterSegment` both define a `width` field with the same fingerprint, the
+re-extract. Fields not in the shared set are variant-specific, deduplicated by name,
+structural fingerprint, constraints, and deprecation. The structural fingerprint covers
+the terminal type (a model or union by name), whether the field is optional, and its
+list depth. If `RoadSegment`
+and `WaterSegment` both define a `width` field that agrees on all of these, the
 `AnnotatedField` accumulates both classes: `variant_sources=(RoadSegment,
-WaterSegment)`. Fields unique to one member get a single-element tuple. When two members
-declare the same field name with the same structural fingerprint but diverging
-constraints, the extractor raises rather than silently dropping one member's
-constraints.
+WaterSegment)`. Fields unique to one member get a single-element tuple. Among these
+variant-specific fields, members that disagree on a field's constraints or deprecation
+each keep their own row, so neither member's declaration stands in for the other's.
 
 `extract_discriminator` inspects the `Annotated` metadata for a `FieldInfo` with a
 discriminator attribute. For Segment, it finds `subtype` and builds the mapping:
@@ -584,6 +586,21 @@ carries. A default of `None` gets no note: `= None` is how a Pydantic field is
 declared optional, and the `(optional)` qualifier in the type column already says so.
 The Overture schema forbids non-null defaults (#695), so the note appears only for
 models outside it.
+
+### Deprecation annotation
+
+A model marked `@deprecated(...)` gets a `:::warning[Deprecated]` admonition under the
+page title. A union member has no page of its own, so the union's page gets one
+admonition per deprecated member, titled with the member's class name. Only the class
+that declares the decorator is deprecated: subclasses, including union members under a
+deprecated common base, are not.
+
+A field marked deprecated gets `deprecated` among the qualifiers in its type column and a
+`**Deprecated:**` note ahead of its default and constraint notes. A bare
+`Field(deprecated=True)` has no message, so the note reads "This field is deprecated."
+
+Union rows split by deprecation or constraints stay adjacent. A split model-valued field
+expands each distinct model class and list depth once, after the rows that reference it.
 
 ### Example formatting
 

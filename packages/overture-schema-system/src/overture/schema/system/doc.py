@@ -6,9 +6,7 @@ for.
 """
 
 from enum import Enum
-from typing import TYPE_CHECKING, Any, ClassVar
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 
 class DocumentedEnum(Enum):

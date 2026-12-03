@@ -1,3 +1,16 @@
+## [2.1.0] - 2026-12-03
+
+### Documentation
+
+- Wrote the types of documented parameters and return values in numpydoc form, matching their annotations. ([#804](https://github.com/OvertureMaps/schema/issues/804))
+
+### Miscellaneous
+
+- Extended test coverage of deprecated models. Raised the minimum pydantic version to 2.14.4, matching `overture-schema-system`. ([#674](https://github.com/OvertureMaps/schema/issues/674), [#810](https://github.com/OvertureMaps/schema/issues/810))
+- Published the package README as the PyPI project description. ([#734](https://github.com/OvertureMaps/schema/issues/734))
+- Removed the duplicate `@no_extra_fields` from the five vehicle selector models: `ModelConstraint.get_model_constraints` lists it once for each, and validation and JSON Schema output are unchanged. ([#786](https://github.com/OvertureMaps/schema/issues/786))
+
+
 ## [2.0.0] - 2026-09-02
 
 ### Breaking Changes

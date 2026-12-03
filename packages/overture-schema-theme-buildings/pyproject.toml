@@ -3,16 +3,16 @@ maintainers = [
     {name = "Overture Maps Schema Working Group"},
 ]
 dependencies = [
-    "overture-schema-common>=2.0.0",
-    "overture-schema-system>=2.0.0",
-    "pydantic>=2.14.0",
+    "overture-schema-common>=2.1.0",
+    "overture-schema-system>=2.1.0",
+    "pydantic>=2.14.4",
 ]
 description = "Overture Maps buildings theme shared structures, building types, and building part types"
-version = "2.0.0"
+version = "2.1.0"
 license = "MIT"
 name = "overture-schema-theme-buildings"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 
 [project.urls]
 Homepage = "https://overturemaps.org"

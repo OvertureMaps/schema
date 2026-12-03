@@ -1,3 +1,10 @@
+## [2.1.0] - 2026-12-03
+
+### Miscellaneous
+
+- Raised the minimum pydantic version to 2.14.4, matching `overture-schema-system`. ([#674](https://github.com/OvertureMaps/schema/issues/674), [#810](https://github.com/OvertureMaps/schema/issues/810))
+
+
 ## [2.0.0] - 2026-09-02
 
 ### Miscellaneous

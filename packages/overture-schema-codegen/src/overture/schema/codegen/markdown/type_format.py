@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from enum import Enum
+from typing import assert_never
 
 from pydantic import BaseModel
-from typing_extensions import assert_never
 
 from overture.schema.system import plain_value
 
@@ -282,6 +282,8 @@ def format_type(field: FieldSpec, ctx: LinkContext | None = None) -> str:
     display = _format_shape(field.shape, ctx, qualifiers)
     if not field.is_required:
         qualifiers.append("optional")
+    if field.is_deprecated:
+        qualifiers.append("deprecated")
     if qualifiers:
         return f"{display} ({', '.join(qualifiers)})"
     return display

@@ -1,4 +1,12 @@
 # {{ model.name }}
+{% for banner in deprecation_banners %}
+
+:::warning[{{ banner.title }}]
+
+{{ banner.message }}
+
+:::
+{% endfor %}
 {% if model.description %}
 
 {{ model.description | linkify_urls }}
