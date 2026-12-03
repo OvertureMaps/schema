@@ -37,7 +37,7 @@ class TestCreateModel:
         Model = create_model(
             "Model",
             __base__=Base,
-            __namespace__={"doubled": computed_field(property(doubled))},  # type: ignore[prop-decorator]
+            __namespace__={"doubled": computed_field(property(doubled))},
         )
 
         assert Model(foo=21).model_dump() == {"foo": 21, "doubled": 42}

@@ -188,7 +188,7 @@ class TestFieldDiscriminator:
 
                 tap: TypeAdapter = TypeAdapter(
                     Annotated[
-                        Annotated[Model1, Tag(value1)] | Annotated[Model2, Tag(value2)],  # type: ignore[arg-type]
+                        Annotated[Model1, Tag(value1)] | Annotated[Model2, Tag(value2)],
                         Field(
                             discriminator=Feature.field_discriminator(
                                 "discriminator_field",

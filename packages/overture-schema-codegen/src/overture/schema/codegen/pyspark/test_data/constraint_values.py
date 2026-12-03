@@ -160,9 +160,9 @@ def valid_bound(desc: ExpressionDescriptor) -> object:
     if gt is not None and lt is not None:
         # Midpoint: integer midpoint for int bounds, float midpoint for float.
         if isinstance(gt, float) or isinstance(lt, float):
-            return (float(gt) + float(lt)) / 2.0  # type: ignore[arg-type,operator]
+            return (float(gt) + float(lt)) / 2.0  # type: ignore[arg-type]
         mid = (gt + lt) // 2  # type: ignore[operator]
-        if not (gt < mid < lt):  # type: ignore[operator]
+        if not (gt < mid < lt):
             raise ValueError(
                 f"No valid integer strictly between gt={gt!r} and lt={lt!r}"
             )

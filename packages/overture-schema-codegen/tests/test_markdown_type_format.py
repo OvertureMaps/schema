@@ -146,7 +146,7 @@ def _make_field(
 ) -> FieldSpec:
     """Build a FieldSpec from an annotation for test convenience."""
     if isinstance(annotation, (Scalar, ArrayOf, UnionRef)):
-        shape: FieldShape = annotation  # type: ignore[assignment]
+        shape: FieldShape = annotation
     else:
         shape, resolved_optional, _ = analyze_type(annotation)
         is_optional = is_optional or resolved_optional
@@ -165,7 +165,7 @@ def _union_ref(members: list[type]) -> UnionRef:
         name=members[0].__name__,
         description=None,
         annotated_fields=[],
-        members=members,  # type: ignore[arg-type]
+        members=members,
         discriminator_field=None,
         discriminator_mapping=None,
         source_annotation=placeholder_union(),

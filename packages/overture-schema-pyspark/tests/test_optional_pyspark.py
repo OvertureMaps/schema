@@ -112,7 +112,7 @@ def test_the_floor_is_read_from_package_metadata(
         importlib.import_module("overture.schema.pyspark")
 
     assert ">=99.0" in str(excinfo.value)
-    assert pyspark.__version__ in str(excinfo.value)  # type: ignore[attr-defined]
+    assert pyspark.__version__ in str(excinfo.value)
 
 
 def test_unreadable_package_metadata_does_not_block_import(

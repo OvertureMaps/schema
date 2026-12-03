@@ -278,7 +278,7 @@ def run_validation_pipeline(
         schema.fields + [StructField("_scenario_id", StringType(), True)]
     )
     rows = [coerce_to_schema(row, augmented_schema) for row in rows]
-    df = spark.createDataFrame(rows, schema=augmented_schema, verifySchema=False)  # type: ignore[union-attr]
+    df = spark.createDataFrame(rows, schema=augmented_schema, verifySchema=False)
     violations = explain_errors(evaluate_checks(df, checks), checks)
     indexed = violations.select("_scenario_id", "field", "check")
     return ValidationResults(

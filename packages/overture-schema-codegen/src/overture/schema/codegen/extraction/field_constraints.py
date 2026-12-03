@@ -88,7 +88,7 @@ def describe_field_constraint(
         )
         return f"Allowed geometry types: {labels}"
     if isinstance(constraint, Reference):
-        rel_value: str = constraint.relationship.value  # type: ignore[assignment]
+        rel_value: str = constraint.relationship.value
         rel_label = rel_value.replace("_", " ")
         target = constraint.relatee
         target_id = TypeIdentity.of(target)
