@@ -42,6 +42,35 @@ def test_major_bump_on_vnext_survives_a_release_on_main() -> None:
     assert rrm.resolve(BASE, RELEASED, major) == major
 
 
+def test_floor_lowered_on_vnext_is_kept() -> None:
+    version_only = BASE.replace('version = "2.0.0"', 'version = "2.1.0"')
+    lowered = PYTHON_311.replace("system>=2.0.0", "system>=1.9.0")
+
+    merged = rrm.resolve(BASE, version_only, lowered)
+
+    assert merged is not None
+    assert "system>=1.9.0" in merged
+    assert 'version = "2.1.0"' in merged
+
+
+def test_floor_lowered_on_vnext_against_a_raise_on_main_is_not_resolved() -> None:
+    lowered = PYTHON_311.replace("system>=2.0.0", "system>=1.9.0")
+
+    assert rrm.resolve(BASE, RELEASED, lowered) is None
+
+
+def test_floor_raised_on_main_while_vnext_removes_it_is_not_resolved() -> None:
+    removed = PYTHON_311.replace('    "overture-schema-system>=2.0.0",\n', "")
+
+    assert rrm.resolve(BASE, RELEASED, removed) is None
+
+
+def test_diverging_versions_are_not_resolved() -> None:
+    lowered = PYTHON_311.replace('version = "2.0.0"', 'version = "1.9.0"')
+
+    assert rrm.resolve(BASE, RELEASED, lowered) is None
+
+
 def test_conflict_outside_release_metadata_is_not_resolved() -> None:
     renamed = RELEASED.replace(">=3.10", ">=3.12")
 

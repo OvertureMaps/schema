@@ -9,10 +9,11 @@
 A release on `main` rewrites each package's `version` line and its workspace
 dependency floors (`"overture-schema-system>=2.1.0"`). git reports a conflict
 when `vnext` changes a neighbouring line, although the two changes do not
-disagree. For each conflicted path, this script sets those lines to the higher
-of the two sides' values in all three versions of the file, so those lines
-match, and merges what is left. Taking the higher value keeps a major bump
-made on `vnext`.
+disagree. For each conflicted path, this script compares each side with the
+common ancestor: a one-sided change is kept, two raises take the higher value
+(so a major bump made on `vnext` survives), and any other disagreement fails.
+Resolved lines are set to one value in all three versions of the file, and git
+merges what is left.
 
 Paths that then merge cleanly are written and staged. Paths that still
 conflict are left untouched, and the exit status is 1.
@@ -65,6 +66,29 @@ def _pin(text: str, pinned: dict[str, Version]) -> str:
     return "".join(lines)
 
 
+_CONFLICT = object()
+
+
+def _combine(
+    base: Version | None, ours: Version | None, theirs: Version | None
+) -> Version | None | object:
+    """Return the version both sides agree on, None to leave the line to git, or _CONFLICT."""
+    if ours is None or theirs is None:
+        # A one-sided add or remove is git's to merge; a removal against a change is not.
+        present = ours if theirs is None else theirs
+        return None if base is None or present == base else _CONFLICT
+    if ours == theirs:
+        return ours
+    if base is None:
+        return _CONFLICT
+    if ours == base:
+        return theirs
+    if theirs == base:
+        return ours
+    # Both sides changed the line; only two raises combine.
+    return max(ours, theirs) if ours > base and theirs > base else _CONFLICT
+
+
 def resolve(base: str, ours: str, theirs: str) -> str | None:
     """
     Merge three versions of a pyproject.toml, ignoring release metadata.
@@ -84,11 +108,17 @@ def resolve(base: str, ours: str, theirs: str) -> str | None:
         The merged file, or None when lines other than versions and
         workspace floors conflict.
     """
+    base_versions = _versions(base)
     ours_versions, theirs_versions = _versions(ours), _versions(theirs)
-    pinned = {
-        key: max(ours_versions.get(key, (0, 0, 0)), theirs_versions.get(key, (0, 0, 0)))
-        for key in ours_versions.keys() | theirs_versions.keys()
-    }
+    pinned: dict[str, Version] = {}
+    for key in ours_versions.keys() | theirs_versions.keys():
+        value = _combine(
+            base_versions.get(key), ours_versions.get(key), theirs_versions.get(key)
+        )
+        if value is _CONFLICT:
+            return None
+        if isinstance(value, tuple):
+            pinned[key] = value
 
     with tempfile.TemporaryDirectory() as tmp:
         paths = []
