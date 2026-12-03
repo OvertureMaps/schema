@@ -38,6 +38,7 @@ body:
         - data science
         - dev ops
         - engineering
+        - product
   - type: textarea
     id: description
     attributes:
