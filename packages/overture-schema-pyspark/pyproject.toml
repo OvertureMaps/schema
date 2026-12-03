@@ -8,7 +8,7 @@ dependencies = [
     # 6.2 is the first release whose `files()` resolves a namespace portion
     # inside a zip; the stdlib gained the same fix in 3.13.
     "importlib-resources>=6.2; python_version < '3.13'",
-    "overture-schema-system>=2.0.0",
+    "overture-schema-system>=2.1.0",
     "packaging>=22",
 ]
 description = "PySpark validation expressions for Overture Maps data"
@@ -19,7 +19,7 @@ maintainers = [
 name = "overture-schema-pyspark"
 readme = "README.md"
 requires-python = ">=3.10"
-version = "2.0.0"
+version = "2.1.0"
 
 [project.urls]
 Homepage = "https://overturemaps.org"
