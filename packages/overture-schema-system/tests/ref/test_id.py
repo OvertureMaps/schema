@@ -1,4 +1,4 @@
-from overture.schema.system.feature import Feature
+from overture.schema.system import Feature
 from overture.schema.system.ref.id import Identified
 
 

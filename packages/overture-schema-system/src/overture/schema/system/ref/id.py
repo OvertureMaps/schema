@@ -51,7 +51,7 @@ class Identified(BaseModel):
     :class:`~overture.schema.system.feature.Feature`, you must derive from `Identified` first in
     order to correctly the *mandatory* `id` field.
 
-    >>> from overture.schema.system.feature import Feature
+    >>> from overture.schema.system import Feature
     >>> class IdentifiedFeature(Identified, Feature):
     ...     pass
     >>> IdentifiedFeature.model_fields['id'].is_required()

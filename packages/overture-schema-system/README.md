@@ -13,7 +13,7 @@ pip install overture-schema-system
 GeoJSON-compatible Pydantic base model. Subclasses serialize to the GeoJSON format automatically -- `geometry` and `id` at the top level, everything else under `properties` -- and validate from it:
 
 ```python
-from overture.schema.system.feature import Feature
+from overture.schema.system import Feature
 from overture.schema.system.geometric import Geometry
 from overture.schema.system.numeric import float32
 
@@ -191,8 +191,8 @@ A tag provider is a callable registered on the `overture.tag_providers` entry po
 ```python
 from collections.abc import Iterable
 from pydantic import BaseModel
+from overture.schema.system import Feature
 from overture.schema.system.discovery import ModelKey
-from overture.schema.system.feature import Feature
 
 
 def feature_provider(

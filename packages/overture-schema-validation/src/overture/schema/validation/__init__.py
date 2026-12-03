@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, get_args, get_o
 from pydantic import BaseModel, Field, Tag, TypeAdapter
 
 from overture.schema.common import OvertureFeature
+from overture.schema.system import Feature
 from overture.schema.system.discovery import discover_models
-from overture.schema.system.feature import Feature
 
 if TYPE_CHECKING:
     from typing_extensions import TypeForm
