@@ -1973,11 +1973,11 @@ class TestRenderUnionDeprecation:
 
         class CircleShape(ShapeBase):
             kind: Literal["circle"]
-            addr: Annotated[list[circle_addr], Field(min_length=1)] | None = None  # type: ignore[valid-type]
+            addr: Annotated[list[circle_addr], Field(min_length=1)] | None = None
 
         class SquareShape(ShapeBase):
             kind: Literal["square"]
-            addr: Annotated[list[square_addr], Field(min_length=2)] | None = None  # type: ignore[valid-type]
+            addr: Annotated[list[square_addr], Field(min_length=2)] | None = None
 
         names = [
             row.split("|")[1].strip()
