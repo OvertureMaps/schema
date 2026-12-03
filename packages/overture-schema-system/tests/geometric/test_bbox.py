@@ -1,7 +1,6 @@
 from typing import Any
 
-# jsonpath-ng ships type hints from a release that needs Python 3.11, so on 3.10 it is untyped.
-import jsonpath_ng  # type: ignore[import-untyped, unused-ignore]
+import jsonpath_ng
 import pytest
 from pydantic import BaseModel, ValidationError
 
