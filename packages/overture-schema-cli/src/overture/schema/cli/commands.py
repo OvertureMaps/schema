@@ -196,7 +196,7 @@ def validate_features(data: list, model_type: UnionType) -> list[BaseModel]:
         isinstance(item, dict) and _is_geojson_feature(item) for item in data
     )
 
-    list_type = list[model_type]  # type: ignore[misc,valid-type]
+    list_type = list[model_type]  # type: ignore[valid-type]
     adapter = TypeAdapter(list_type)
 
     if has_geojson:

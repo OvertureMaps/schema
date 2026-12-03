@@ -26,7 +26,7 @@ class TestTagSelector:
 
     def test_kw_only(self) -> None:
         with pytest.raises(TypeError):
-            TagSelector(("a",))  # type: ignore[misc]
+            TagSelector(("a",))  # type: ignore[call-arg]
 
     def test_frozen(self) -> None:
         s = TagSelector(include_any=("a",))

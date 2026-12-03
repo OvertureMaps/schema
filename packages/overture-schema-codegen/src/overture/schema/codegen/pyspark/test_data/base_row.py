@@ -334,7 +334,7 @@ def _satisfy_model_constraints(row: dict[str, Any], spec: ModelSpec) -> None:
                 # for. `require_bool_field_eq` validates the positive-boolean
                 # invariant here too -- this path runs on the raw constraint and
                 # does not pass through `dispatch_model_constraint`.
-                field_eq = require_bool_field_eq(constraint.conditions[0])  # type: ignore[arg-type]
+                field_eq = require_bool_field_eq(constraint.conditions[0])
                 row[field_eq.field_name] = field_eq.value
             case RequireAnyOfConstraint() if not any(
                 fn in row for fn in constraint.field_names
@@ -734,7 +734,7 @@ def _value_from_check_enum(
     desc: ExpressionDescriptor, _scalar: Primitive, _cs: ConstraintSource
 ) -> object:
     """Return the first allowed value from a `check_enum` descriptor."""
-    return desc.args[0][0]  # type: ignore[index,no-any-return]
+    return desc.args[0][0]  # type: ignore[index]
 
 
 def _value_from_check_string_min_length(

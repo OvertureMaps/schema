@@ -83,7 +83,7 @@ def test_theme_provider_skips_non_overture(not_overture: type[BaseModel]) -> Non
 
 
 def test_theme_provider_raises_on_non_literal_theme() -> None:
-    class BadFeature(OvertureFeature):  # type: ignore[type-arg]
+    class BadFeature(OvertureFeature):
         # ThemeT defaults to str (its bound), not Literal — a third-party
         # bug we want to surface.
         pass

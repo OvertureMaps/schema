@@ -89,13 +89,13 @@ class TestSentinel:
         return Sentinel("MISSING")
 
     def test_filtered_leaves_concrete_type(self, missing: object) -> None:
-        shape = _shape(str | missing)  # type: ignore[arg-type]
+        shape = _shape(str | missing)
         assert isinstance(shape, Primitive)
         assert shape.base_type == "str"
-        assert _is_optional(str | missing) is False  # type: ignore[arg-type]
+        assert _is_optional(str | missing) is False
 
     def test_with_none_sets_optional(self, missing: object) -> None:
-        assert _is_optional(str | missing | None) is True  # type: ignore[arg-type]
+        assert _is_optional(str | missing | None) is True
 
 
 class TestOptional:

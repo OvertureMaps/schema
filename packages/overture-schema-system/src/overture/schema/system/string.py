@@ -34,7 +34,7 @@ CountryCodeAlpha2 = NewType(
         CountryCodeAlpha2Constraint(),
         Field(description="An ISO 3166-1 alpha-2 country code"),
     ],
-)  # type: ignore [type-arg]
+)
 CountryCodeAlpha2.__doc__ = """
 An ISO-3166-1 alpha-2 country code.
 """
@@ -48,7 +48,7 @@ HexColor = NewType(
             description="A color represented as an #RRGGBB or #RGB hexadecimal string, for example #ff0000 for pure red."
         ),
     ],
-)  # type: ignore [type-arg]
+)
 HexColor.__doc__ = """
 A color represented as an #RRGGBB or #RGB hexadecimal string.
 
@@ -66,7 +66,7 @@ JsonPointer = NewType(
         JsonPointerConstraint(),
         Field(description="A JSON Pointer (as described in RFC-6901)"),
     ],
-)  # type: ignore [type-arg]
+)
 JsonPointer.__doc__ = """
 A JSON Pointer
 
@@ -90,7 +90,7 @@ LanguageTag = NewType(
             description="A BCP-47 language tag",
         ),
     ],
-)  # type: ignore [type-arg]
+)
 LanguageTag.__doc__ = """
 A BCP-47 language tag.
 
@@ -113,7 +113,7 @@ NoWhitespaceString = NewType(
         NoWhitespaceConstraint(),
         Field(description="A string that contains no whitespace characters"),
     ],
-)  # type: ignore [type-arg]
+)
 NoWhitespaceString.__doc__ = """
 A string that contains no whitespace characters.
 """
@@ -123,7 +123,7 @@ PhoneNumber = NewType(
     Annotated[
         str, PhoneNumberConstraint(), Field(description="An international phone number")
     ],
-)  # type: ignore [type-arg]
+)
 PhoneNumber.__doc__ = """
 An international phone number.
 """
@@ -135,7 +135,7 @@ RegionCode = NewType(
         RegionCodeConstraint(),
         Field(description="An ISO 3166-2 principal subdivision code"),
     ],
-)  # type: ignore [type-arg]
+)
 RegionCode.__doc__ = """
 An ISO 3166-2 principal subdivision code.
 """
@@ -154,7 +154,7 @@ StrippedString = NewType(
             description="A string without leading or trailing whitespace",
         ),
     ],
-)  # type: ignore [type-arg]
+)
 StrippedString.__doc__ = """
 A string without leading or trailing whitespace.
 """
@@ -166,7 +166,7 @@ WikidataId = NewType(
         WikidataIdConstraint(),
         Field(description="A wikidata ID, as found on https://www.wikidata.org/"),
     ],
-)  # type: ignore [type-arg]
+)
 WikidataId.__doc__ = """
 A wikidata ID, as found on https://www.wikidata.org/.
 

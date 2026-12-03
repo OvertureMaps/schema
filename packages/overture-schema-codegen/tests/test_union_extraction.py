@@ -178,7 +178,7 @@ class TestDivergingConstraints:
         def min_length(af: object) -> int:
             for cs in af.field_spec.shape.constraints:  # type: ignore[attr-defined]
                 if isinstance(cs.constraint, ArrayMinLen):
-                    return cs.constraint.min_length  # type: ignore[no-any-return]
+                    return cs.constraint.min_length
             raise AssertionError("no ArrayMinLen constraint found")
 
         assert min_length(by_source[(ShortNamesSegment,)]) == 1

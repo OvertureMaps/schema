@@ -48,7 +48,7 @@ class OvertureFeature(Identified, Feature, Generic[ThemeT, TypeT]):
     # superclass.
     id: Id = Field(
         description="A feature ID. This may be an ID associated with the Global Entity Reference System (GERS) if—and-only-if the feature represents an entity that is part of GERS."
-    )  # type: ignore[assignment]
+    )
     theme: ThemeT
     type: TypeT
     # Superclass `Feature` provides `geometry` and `bbox`.

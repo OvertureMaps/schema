@@ -58,6 +58,7 @@ namespace_packages = true
 plugins = ["pydantic.mypy"]
 warn_return_any = true
 warn_unused_configs = true
+warn_unused_ignores = true
 
 # numpydoc Parameters and Returns sections, with types that match the
 # signature's annotations. Raises sections are not checked: they document

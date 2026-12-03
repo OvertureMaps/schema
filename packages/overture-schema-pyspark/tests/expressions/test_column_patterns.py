@@ -430,9 +430,8 @@ def results(spark: SparkSession) -> Any:
     # 3.5, and createDataFrame parses the string itself on the >=3.4 floor.
     schema = ", ".join(f"`{c.id}` {c.ddl}" for c in _CASES)
     row = {c.id: c.value for c in _CASES}
-    # dict rows are read by field name against the explicit schema, a form the
-    # createDataFrame stubs don't model (they want tuple/Row for RowLike).
-    df = spark.createDataFrame([row], schema=schema, verifySchema=False)  # type: ignore[call-overload]
+    # dict rows are read by field name against the explicit schema.
+    df = spark.createDataFrame([row], schema=schema, verifySchema=False)
     return df.select(*[c.check(c.id).alias(c.id) for c in _CASES]).collect()[0]
 
 
