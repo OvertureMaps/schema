@@ -82,6 +82,18 @@ else:
         >>> json_schema = MyModel.model_json_schema()
         >>> bar_type = json_schema['properties']['bar']['type']
         >>> assert 'integer' == bar_type
+
+        Pydantic treats `bar` as omittable, but type checkers read a field's default only from
+        the assignment, so they still report `MyModel(foo="x")` as missing `bar`. Assigning the
+        default explicitly makes the checker agree, at the cost of repeating it. The field is the
+        same at runtime: not required, defaulting to `MISSING`, with the same JSON Schema.
+
+        >>> from pydantic import MISSING
+        >>> class MyModel(BaseModel):
+        ...     foo: str
+        ...     bar: Omitable[int] = MISSING
+        >>> MyModel(foo="x").model_dump()
+        {'foo': 'x'}
         """
 
         def __class_getitem__(cls, item: Any) -> Any:
