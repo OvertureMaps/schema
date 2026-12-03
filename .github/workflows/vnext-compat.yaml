@@ -4,8 +4,9 @@ name: vnext compatibility check
 # required status check without hanging PRs whose base isn't main. Simulates
 # squashing the PR onto main, then attempts a dry-run rebase of vnext onto the
 # result. If vnext would conflict, the check fails and posts a comment with
-# exact commands to resolve it. A conflict confined to uv.lock does not count:
-# the rebase regenerates the lock, as rebase-vnext.yaml will after the merge.
+# exact commands to resolve it. Conflicts confined to uv.lock, package versions
+# and workspace dependency floors do not count: the rebase regenerates the lock
+# and keeps the higher version, as rebase-vnext.yaml will after the merge.
 #
 # Only PRs targeting main do that real work — compat-check is a no-op for
 # anything else (including vnext→main release PRs, head_ref == 'vnext'). The
@@ -53,6 +54,9 @@ jobs:
 
           git fetch origin main vnext
 
+          # Checking out vnext below swaps in its copy of the scripts; run this PR's.
+          cp -R .github/scripts "$RUNNER_TEMP/scripts"
+
           # Build a throwaway squash commit of the PR on top of main.
           git checkout -b sim-main origin/main
           git merge --squash "$PR_HEAD_SHA"
@@ -60,7 +64,7 @@ jobs:
 
           # Attempt to rebase vnext onto the squash commit.
           git checkout -b sim-vnext origin/vnext
-          if .github/scripts/rebase-regenerating-lock.sh sim-main 2>&1; then
+          if "$RUNNER_TEMP/scripts/rebase-regenerating-lock.sh" sim-main 2>&1; then
             echo "compatible=true" >> "$GITHUB_OUTPUT"
           else
             CONFLICTS=$(git diff --name-only --diff-filter=U 2>/dev/null || true)
