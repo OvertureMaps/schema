@@ -89,10 +89,13 @@ jobs:
           git config user.email "overture-pull-requester[bot]@users.noreply.github.com"
           git config user.name  "overture-pull-requester[bot]"
 
+          # Checking out vnext below swaps in its copy of the scripts; run main's.
+          cp -R .github/scripts "$RUNNER_TEMP/scripts"
+
           git fetch origin vnext
           git checkout -b rebase-vnext FETCH_HEAD
 
-          if .github/scripts/rebase-regenerating-lock.sh origin/main 2>&1; then
+          if "$RUNNER_TEMP/scripts/rebase-regenerating-lock.sh" origin/main 2>&1; then
             if git push --force-with-lease origin rebase-vnext:vnext 2>&1; then
               echo "success=true" >> "$GITHUB_OUTPUT"
               echo "vnext successfully rebased and force-pushed."
@@ -162,3 +165,9 @@ jobs:
             }
 
             await github.rest.issues.create(issuePayload);
+
+      - name: Fail when vnext was not rebased
+        if: steps.skip.outputs.skip != 'true' && steps.rebase.outputs.success == 'false'
+        run: |
+          echo "::error::vnext was not rebased onto main. See the issue this run opened."
+          exit 1

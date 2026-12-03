@@ -4,6 +4,7 @@
 .DS_Store
 docs/docusaurus
 __pycache__/
+.mypy_cache/
 .coverage
 .testmondata*
 

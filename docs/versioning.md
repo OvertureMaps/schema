@@ -190,6 +190,10 @@ changes that package, whether or not it bumps the version.
 
    Patch and minor bumps target `main`; major bumps go via `vnext` and reach
    `main` through a release merge.
+
+   Version and floor lines that conflict with unreleased `vnext` work need no
+   manual fix: the vnext compatibility check and the rebase after the merge
+   resolve them and keep the higher value.
 2. On merge to `main`, `release-trigger` publishes one GitHub Release per bumped
    package: tag `<package>-v<version>`, notes from that package's
    `CHANGELOG.md`.
