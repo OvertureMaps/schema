@@ -2,10 +2,10 @@
 
 import logging
 import sys
-import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from warnings import catch_warnings, simplefilter
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
@@ -358,8 +358,8 @@ def load_examples(
         try:
             # Building an example of a deprecated model is documenting it, so
             # the warning that instantiating it raises is noise.
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", DeprecationWarning)
+            with catch_warnings():
+                simplefilter("ignore", DeprecationWarning)
                 instance = validate_example(
                     validation_type, raw, model_fields=model_fields
                 )
