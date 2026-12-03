@@ -17,6 +17,7 @@ from rich.text import Text
 from yamlcore import CoreLoader  # type: ignore
 
 from overture.schema.common import OvertureFeature
+from overture.schema.system import Feature
 from overture.schema.system.discovery import (
     ModelDict,
     ModelKey,
@@ -25,7 +26,6 @@ from overture.schema.system.discovery import (
     filter_models,
 )
 from overture.schema.system.discovery.tag import get_values_for_key
-from overture.schema.system.feature import Feature
 from overture.schema.system.json_schema import json_schema
 
 from .error_formatting import (

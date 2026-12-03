@@ -4,8 +4,8 @@ from collections.abc import Iterable
 
 from pydantic import BaseModel
 
+from overture.schema.system import Feature
 from overture.schema.system.discovery.types import ModelKey
-from overture.schema.system.feature import Feature
 
 
 def feature_provider(

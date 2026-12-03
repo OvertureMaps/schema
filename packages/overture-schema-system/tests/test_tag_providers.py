@@ -4,6 +4,7 @@ from typing import Annotated
 import pytest
 from pydantic import BaseModel, Field, Tag
 
+from overture.schema.system import Feature
 from overture.schema.system.discovery.discovery import _generate_tags
 from overture.schema.system.discovery.tag_providers import feature_provider
 from overture.schema.system.discovery.types import (
@@ -12,7 +13,6 @@ from overture.schema.system.discovery.types import (
     TagProviderDict,
     TagProviderKey,
 )
-from overture.schema.system.feature import Feature
 
 
 @pytest.fixture
