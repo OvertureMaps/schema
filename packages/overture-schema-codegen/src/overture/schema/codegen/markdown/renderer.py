@@ -441,7 +441,10 @@ def _expand_union_fields(
         model_key = (
             None
             if model_ref is None or model_ref.starts_cycle
-            else (model_ref.model.name, _expandable_list_suffix(annotated.field_spec))
+            else (
+                model_ref.model.identity,
+                _expandable_list_suffix(annotated.field_spec),
+            )
         )
         by_name.setdefault(annotated.field_spec.name, {}).setdefault(
             model_key, []

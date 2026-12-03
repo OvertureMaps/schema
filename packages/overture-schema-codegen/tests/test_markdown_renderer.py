@@ -26,7 +26,7 @@ from codegen_test_support import (
     make_union_spec,
     spec_for_model,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
 from typing_extensions import deprecated
 
 from overture.schema.codegen.extraction.examples import ExampleRecord
@@ -1909,6 +1909,36 @@ class TestRenderUnionDeprecation:
             "`addr.street`",
             "`addr[]` *(Square)*",
             "`addr[].street`",
+        ]
+
+    def test_same_named_models_each_expand_their_own_fields(self) -> None:
+        """Members nesting different classes that share a name each expand."""
+        circle_addr = create_model("Addr", street=(str, ...))
+        square_addr = create_model("Addr", postcode=(str, ...), city=(str, ...))
+
+        class ShapeBase(BaseModel):
+            kind: str
+
+        class CircleShape(ShapeBase):
+            kind: Literal["circle"]
+            addr: Annotated[list[circle_addr], Field(min_length=1)] | None = None  # type: ignore[valid-type]
+
+        class SquareShape(ShapeBase):
+            kind: Literal["square"]
+            addr: Annotated[list[square_addr], Field(min_length=2)] | None = None  # type: ignore[valid-type]
+
+        names = [
+            row.split("|")[1].strip()
+            for row in _render_union_rows([CircleShape, SquareShape])
+        ]
+
+        assert names == [
+            "`kind`",
+            "`addr[]` *(Circle)*",
+            "`addr[].street`",
+            "`addr[]` *(Square)*",
+            "`addr[].postcode`",
+            "`addr[].city`",
         ]
 
     def test_cyclic_member_listed_first_does_not_suppress_the_others_expansion(
