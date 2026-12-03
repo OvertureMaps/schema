@@ -15,7 +15,7 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema
 
-from overture.schema.system.feature import Feature
+from overture.schema.system import Feature
 from overture.schema.system.numeric import int32
 from overture.schema.system.ref import Id, Identified
 

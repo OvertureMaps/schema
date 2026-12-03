@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import Field, Tag
 
-from overture.schema.system.feature import Feature
+from overture.schema.system import Feature
 
 from ._common import (
     AccessRule,
