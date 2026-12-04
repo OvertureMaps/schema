@@ -50,11 +50,11 @@ __all__ = ["extract_alias_spec", "extract_model_spec"]
 def extract_model_spec(key: ModelKey, entry: object) -> ModelSpec | None:
     """Extract the feature/union `ModelSpec` for a discovered `(key, entry)`.
 
-    A model class, bare or under `Annotated`, extracts as its `RecordSpec`
-    and a union alias as a `UnionSpec`. A `RootModel` is extracted as what
-    its root denotes, under the entry point's name: a union root as a
-    `UnionSpec`, a model root as that model's `RecordSpec`. Its description
-    is the first one its layers offer, outermost first
+    A plain model class, bare or under `Annotated`, extracts as its
+    `RecordSpec` and a union alias as a `UnionSpec`. A `RootModel` is
+    extracted as what its root denotes, under the entry point's name: a
+    union root as a `UnionSpec`, a model root as that model's `RecordSpec`.
+    Its description is the first one its layers offer, outermost first
     (`_layer_descriptions`), falling back to the root type's own.
     Returns None for any other entry, including a RootModel whose root is a
     scalar, a container or an optional union, which has no record structure
@@ -98,9 +98,9 @@ def _extract_feature(
     """Extract *annotation* as a record or union, or None if it is neither.
 
     Only a union is named by the entry point, so only it needs the entry
-    point to be `module:Class`; a model is named by its class. A model
-    under `Annotated` is that model, described by the outermost `Field`
-    description when there is one.
+    point to be `module:Class`; a model is named by its class. A plain
+    model under `Annotated` is that model, described by the outermost
+    `Field` description when there is one.
     """
     model, metadata = _annotated_model(annotation)
     if model is not None:
@@ -151,16 +151,18 @@ def _layer_descriptions(root_model: type[RootModel]) -> Iterator[str]:
 def _annotated_model(
     annotation: object,
 ) -> tuple[type[BaseModel] | None, tuple[object, ...]]:
-    """Split *annotation* into a model class and its `Annotated` metadata.
+    """Split *annotation* into a plain model class and its `Annotated` metadata.
 
-    Returns `(None, ())` when *annotation* is not a model, bare or under
-    `Annotated`. Nested `Annotated` flattens, so the metadata lists the
-    outermost layer last.
+    Returns `(None, ())` when *annotation* is not a plain model, bare or
+    under `Annotated`. A `RootModel` is a model class but not a plain model:
+    extracting it as one would invent a spurious `root` column. Nested
+    `Annotated` flattens, so the metadata lists the outermost layer last.
     """
-    if get_origin(annotation) is Annotated:
-        inner, *metadata = get_args(annotation)
-        return (inner, tuple(metadata)) if is_model_class(inner) else (None, ())
-    return (annotation, ()) if is_model_class(annotation) else (None, ())
+    inner, *metadata = (
+        get_args(annotation) if get_origin(annotation) is Annotated else (annotation,)
+    )
+    plain = is_model_class(inner) and not is_rootmodel(inner)
+    return (inner, tuple(metadata)) if plain else (None, ())
 
 
 def _feature_root(root_model: type[RootModel]) -> object | None:

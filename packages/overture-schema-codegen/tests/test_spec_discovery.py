@@ -7,7 +7,7 @@ wrapper's name. A scalar or container root has no record structure, so
 named alias for markdown.
 """
 
-from typing import Annotated
+from typing import Annotated, get_args
 
 import pytest
 from codegen_test_support import (
@@ -235,6 +235,54 @@ def test_undescribed_annotated_model_entry_point_keeps_the_model_description() -
 
     assert isinstance(spec, RecordSpec)
     assert spec.description == "A feature with dict fields."
+
+
+class ScalarRooted(RootModel[int]):
+    """A count."""
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param(Annotated[ScalarRooted, Field(description="x")], id="scalar"),
+        pytest.param(
+            Annotated[TollChargesByVehicleType, Field(description="x")], id="map"
+        ),
+        pytest.param(
+            Annotated[WrappedFeatureWithDict, Field(description="x")], id="model"
+        ),
+    ],
+)
+def test_annotated_rootmodel_entry_point_is_not_a_record(entry: object) -> None:
+    """`Annotated` does not make a RootModel a plain model.
+
+    A RootModel is a model class, so extracting it under `Annotated` as one
+    would invent a spurious `root` column. A scalar-, map- or model-rooted
+    RootModel under `Annotated` produces no spec, as on `main`.
+    """
+    wrapper = get_args(entry)[0]
+
+    assert extract_model_spec(_key(wrapper), entry) is None
+
+
+def test_annotated_union_rooted_entry_point_extracts_as_on_main() -> None:
+    """A union-rooted RootModel under `Annotated` is a union, as on `main`.
+
+    `is_union_alias` looks through the RootModel to the arms of its root, so
+    the entry extracts as a `UnionSpec` named by the entry point -- without
+    the discriminator, which the root's own `Annotated` layer holds and the
+    outer `Annotated` does not.
+    """
+    entry = Annotated[NamedVehicleUnion, Field(description="An annotated union.")]
+
+    spec = extract_model_spec(_key(NamedVehicleUnion), entry)
+    bare = extract_model_spec(_key(NamedVehicleUnion), TestEnumDiscriminatorUnion)
+
+    assert isinstance(spec, UnionSpec)
+    assert isinstance(bare, UnionSpec)
+    assert spec.name == "NamedVehicleUnion"
+    assert spec.members == bare.members
+    assert spec.discriminator_field is None
 
 
 def test_plain_model_needs_no_wellformed_entry_point() -> None:
