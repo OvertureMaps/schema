@@ -14,6 +14,8 @@ from .model_constraint import (
     Condition,
     OptionalFieldGroupConstraint,
     apply_alias,
+    pluralize,
+    quote_field_names,
 )
 
 
@@ -62,7 +64,9 @@ def forbid_if(
     >>> try:
     ...     MyModel(foo='special value', bar=42)
     ... except ValidationError as e:
-    ...     assert 'at least one field is set to a value other than None when it must not be: bar' in str(e)
+    ...     assert (
+    ...         '`bar`, `baz` are forbidden when `foo` = `special value`, but `bar` is set'
+    ...     ) in str(e)
     ...     print('Validation failed')
     Validation failed
     """
@@ -131,11 +135,16 @@ class ForbidIfConstraint(OptionalFieldGroupConstraint):
         ]
 
         if present_fields:
-            raise ValueError(
-                f"at least one field is set to a value other than None when it must not be: {', '.join(present_fields)} - "
-                f"these field(s) are forbidden because {self.__condition} is true "
-                f"(`{self.name}`)"
+            raise self._violation(
+                f"{quote_field_names(present_fields)} {pluralize(len(present_fields), 'is', 'are')} set"
             )
+
+    @override
+    def describe(self) -> str:
+        return (
+            f"{quote_field_names(self.field_names)} {pluralize(len(self.field_names), 'is', 'are')} "
+            f"forbidden when {self.__condition.describe()}"
+        )
 
     @override
     def edit_config(self, model_class: type[BaseModel], config: ConfigDict) -> None:

@@ -1,8 +1,10 @@
-"""Convert model-level constraints to human-readable prose.
+"""Arrange model-level constraint descriptions for documentation rendering.
 
-Handles RequireAnyOf, RadioGroup, ForbidIf, RequireIf, and other
-ModelConstraint types. Produces descriptions and per-field notes for
-documentation rendering.
+Each constraint describes itself (`ModelConstraint.describe`), the same text
+its validation error reports. This module merges `require_if`/`forbid_if`
+constraints that differ only in the condition's value, wording each merged
+group itself ("when `subtype` is one of: ..."), which no validation error
+reports, and maps each description to the fields it references.
 """
 
 from __future__ import annotations
@@ -21,6 +23,8 @@ from overture.schema.system.model_constraint import (
     RequireAnyOfConstraint,
     RequireAnyTrueConstraint,
     RequireIfConstraint,
+    pluralize,
+    quote_field_names,
 )
 
 __all__ = ["analyze_model_constraints"]
@@ -36,55 +40,9 @@ class _ConstraintEntry:
     field_names: frozenset[str]
 
 
-def _backtick_join(names: tuple[str, ...]) -> str:
-    """Format field names as backtick-quoted, comma-separated list."""
-    return ", ".join(f"`{n}`" for n in names)
-
-
 def _conditional_verb(constraint: _ConditionalConstraint) -> str:
     """Return 'required' or 'forbidden' based on constraint type."""
     return "required" if isinstance(constraint, RequireIfConstraint) else "forbidden"
-
-
-def _plural_verb(names: tuple[str, ...]) -> str:
-    """Return 'is' or 'are' based on field count."""
-    return "are" if len(names) > 1 else "is"
-
-
-def _unwrap_field_eq(condition: object) -> tuple[FieldEqCondition, bool] | None:
-    """Extract the FieldEqCondition from a condition, with negation flag.
-
-    Returns (field_eq, is_negated) or None for unrecognized conditions.
-    """
-    if isinstance(condition, Not) and isinstance(condition.inner, FieldEqCondition):
-        return condition.inner, True
-    if isinstance(condition, FieldEqCondition):
-        return condition, False
-    return None
-
-
-def _describe_condition(condition: object) -> str:
-    """Render a Condition as human-readable text."""
-    unwrapped = _unwrap_field_eq(condition)
-    if unwrapped is not None:
-        field_eq, negated = unwrapped
-        op = "≠" if negated else "="
-        return f"`{field_eq.field_name}` {op} `{plain_value(field_eq.value)}`"
-    return str(condition)
-
-
-def _unwrap_true_field_eq(condition: object) -> FieldEqCondition | None:
-    if isinstance(condition, FieldEqCondition) and condition.value is True:
-        return condition
-    return None
-
-
-def _describe_conditional(constraint: _ConditionalConstraint) -> str:
-    """Describe a require_if or forbid_if constraint."""
-    fields = _backtick_join(constraint.field_names)
-    verb = _conditional_verb(constraint)
-    cond = _describe_condition(constraint.condition)
-    return f"{fields} {_plural_verb(constraint.field_names)} {verb} when {cond}"
 
 
 def _consolidation_key(
@@ -118,21 +76,22 @@ def _describe_consolidated(
 ) -> str:
     """Describe a group of consolidated conditional constraints."""
     first = constraints[0]
-    fields = _backtick_join(first.field_names)
+    fields = quote_field_names(first.field_names)
     verb = _conditional_verb(first)
     cond_field = _as_field_eq(first).field_name
     values = ", ".join(f"`{plain_value(_as_field_eq(c).value)}`" for c in constraints)
     return (
-        f"{fields} {_plural_verb(first.field_names)} {verb} "
+        f"{fields} {pluralize(len(first.field_names), 'is', 'are')} {verb} "
         f"when `{cond_field}` is one of: {values}"
     )
 
 
 def _condition_field_names(condition: object) -> frozenset[str]:
     """Extract field names referenced by a condition."""
-    unwrapped = _unwrap_field_eq(condition)
-    if unwrapped is not None:
-        return frozenset({unwrapped[0].field_name})
+    if isinstance(condition, Not):
+        condition = condition.inner
+    if isinstance(condition, FieldEqCondition):
+        return frozenset({condition.field_name})
     return frozenset()
 
 
@@ -158,42 +117,12 @@ def _affected_field_names(constraint: ModelConstraint) -> frozenset[str]:
     return frozenset()
 
 
-def _describe_one(constraint: ModelConstraint) -> str | None:
-    """Describe a single constraint, or None to skip it."""
-    if isinstance(constraint, NoExtraFieldsConstraint):
-        return None
-    if isinstance(constraint, RequireAnyOfConstraint):
-        return f"At least one of {_backtick_join(constraint.field_names)} must be set"
-    if isinstance(constraint, RequireAnyTrueConstraint):
-        true_field_conditions = [
-            field_eq
-            for condition in constraint.conditions
-            if (field_eq := _unwrap_true_field_eq(condition)) is not None
-        ]
-        if len(true_field_conditions) == len(constraint.conditions):
-            return (
-                "At least one of "
-                f"{_backtick_join(tuple(c.field_name for c in true_field_conditions))} "
-                "must be `true`"
-            )
-        return "At least one of these conditions must be true: " + ", ".join(
-            _describe_condition(condition) for condition in constraint.conditions
-        )
-    if isinstance(constraint, RadioGroupConstraint):
-        return f"Exactly one of {_backtick_join(constraint.field_names)} must be `true`"
-    if isinstance(constraint, MinFieldsSetConstraint):
-        return f"At least {constraint.count} fields must be set"
-    if isinstance(constraint, (RequireIfConstraint, ForbidIfConstraint)):
-        return _describe_conditional(constraint)
-    return f"`{constraint.name}`"
-
-
 def _analyze_constraints(
     constraints: tuple[ModelConstraint, ...],
 ) -> list[_ConstraintEntry]:
     """Analyze constraints into descriptions paired with affected fields.
 
-    Handles consolidation and filtering, preserving original declaration order.
+    Handles consolidation, preserving original declaration order.
     """
     groups: dict[
         tuple[type, tuple[str, ...], str], list[tuple[int, _ConditionalConstraint]]
@@ -217,16 +146,13 @@ def _analyze_constraints(
             *(_affected_field_names(c) for c in group_constraints)
         )
         if len(group_constraints) == 1:
-            desc = _describe_one(group_constraints[0])
+            desc = group_constraints[0].describe()
         else:
             desc = _describe_consolidated(group_constraints)
-        if desc is not None:
-            entries.append((first_idx, _ConstraintEntry(desc, all_fields)))
+        entries.append((first_idx, _ConstraintEntry(desc, all_fields)))
 
     for idx, c in standalone:
-        desc = _describe_one(c)
-        if desc is not None:
-            entries.append((idx, _ConstraintEntry(desc, _affected_field_names(c))))
+        entries.append((idx, _ConstraintEntry(c.describe(), _affected_field_names(c))))
 
     entries.sort(key=lambda e: e[0])
     return [entry for _, entry in entries]

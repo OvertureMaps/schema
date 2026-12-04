@@ -266,11 +266,13 @@ terminals inline with dot-notation (e.g., `sources[].dataset`), stopping at
 
 ### Constraint prose
 
-`extraction/field_constraints.py` and `extraction/model_constraints.py` convert
-constraint objects into human-readable descriptions. Field constraints produce inline
-text. Model constraints produce section-level descriptions and per-field notes, with
-consolidation for related conditional constraints (`require_if` / `forbid_if` grouped by
-trigger).
+`extraction/field_constraints.py` converts field constraint objects into inline text.
+Model constraints describe themselves: each implements the abstract
+`ModelConstraint.describe()`, declared in `overture-schema-system`, to return the sentence its validation error also
+reports, so the reference and the error read the same. The exception is a merged group of `require_if`/`forbid_if` constraints ("when `subtype` is one of: ..."), which `extraction/model_constraints.py` words itself. A constraint defined in another
+package documents itself the same way, with no change to codegen. `extraction/model_constraints.py` arranges those
+descriptions into section-level descriptions and per-field notes, consolidating related
+conditional constraints (`require_if` / `forbid_if` grouped by trigger).
 
 ### Example loader
 

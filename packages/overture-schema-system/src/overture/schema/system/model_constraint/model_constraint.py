@@ -11,8 +11,10 @@ Interfaces for constraints that apply to an entire Pydantic model, not just one 
 
 from abc import ABC, abstractmethod
 from collections import Counter
+from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import dataclass
+from enum import Enum
 from typing import cast, final
 
 from pydantic import (
@@ -27,7 +29,7 @@ from ..create_model import ModelT, create_model
 from ..metadata import Key, Metadata
 
 
-class ModelConstraint:
+class ModelConstraint(ABC):
     """
     Interface for constraints that apply to an entire Pydantic model, not just one field.
 
@@ -92,6 +94,9 @@ class ModelConstraint:
         ...         if getattr(model_instance, "foo", None) != "bar":
         ...             raise ValueError('the `foo` field must equal "bar"')
         ...
+        ...     def describe(self) -> str:
+        ...         return '`foo` must equal "bar"'
+        ...
         >>> # Define a decorator.
         >>> def foo(model_class: type[ModelT]) -> type[ModelT]:
         ...     return FooConstraint().decorate(model_class)
@@ -146,7 +151,7 @@ class ModelConstraint:
             __metadata__=metadata,
         )
 
-    def validate_class(self, model_class: type[BaseModel]) -> None:
+    def validate_class(self, model_class: type[BaseModel]) -> None:  # noqa: B027
         """
         Validate that the constraint is appropriate for the model class.
 
@@ -164,7 +169,7 @@ class ModelConstraint:
             If the model class is invalid.
         """
 
-    def validate_instance(self, model_instance: BaseModel) -> None:
+    def validate_instance(self, model_instance: BaseModel) -> None:  # noqa: B027
         """
         Validate the model instance against this constraint.
 
@@ -179,7 +184,38 @@ class ModelConstraint:
             If the model is invalid
         """
 
-    def edit_config(self, model_class: type[BaseModel], config: ConfigDict) -> None:
+    @abstractmethod
+    def describe(self) -> str:
+        """
+        Describe in English what this constraint requires of a model instance.
+
+        Validation errors and generated documentation both use this description, so a constraint
+        reads the same wherever it is reported.
+
+        Returns
+        -------
+        str
+            Description, e.g. "`foo` is required when `bar` = `baz`"
+        """
+
+    @final
+    def _violation(self, detail: str) -> ValueError:
+        """
+        Build the error raised when a model instance violates this constraint.
+
+        Parameters
+        ----------
+        detail : str
+            What the instance got wrong, phrased to follow "but", e.g. "`foo` is not set"
+
+        Returns
+        -------
+        ValueError
+            Error whose message is the constraint's description, the detail, and its name
+        """
+        return ValueError(f"{self.describe()}, but {detail} (`{self.name}`)")
+
+    def edit_config(self, model_class: type[BaseModel], config: ConfigDict) -> None:  # noqa: B027
         """
         Make any changes to an existing config dictionary needed to reflect this constraint's
         validations.
@@ -438,6 +474,14 @@ class Condition(ABC):
         """
         return Not(self)
 
+    def describe(self) -> str:
+        """
+        Describe the condition in English, e.g. "`subtype` = `country`".
+
+        Subclasses override this; the default is the condition's `repr`.
+        """
+        return repr(self)
+
     def json_schema(self, model_class: type[BaseModel]) -> JsonDict:
         """
         Return a JSON Schema that models the condition value with respect to a Pydantic model class.
@@ -480,6 +524,12 @@ class Not(Condition):
     @override
     def negate(self) -> Condition:
         return self.inner
+
+    @override
+    def describe(self) -> str:
+        if isinstance(self.inner, FieldEqCondition):
+            return self.inner._describe_comparison("≠")
+        return f"not ({self.inner.describe()})"
 
     @override
     def json_schema(self, model_class: type[BaseModel]) -> JsonDict:
@@ -555,11 +605,77 @@ class FieldEqCondition(__FieldCondition):
         return bool(actual_value == self.value)
 
     @override
+    def describe(self) -> str:
+        return self._describe_comparison("=")
+
+    def _describe_comparison(self, operator: str) -> str:
+        # From Python 3.11 an f-string of a mixed-in member such as
+        # `class Kind(str, Enum)` gives `Kind.ROAD`, not `road`.
+        value = self.value.value if isinstance(self.value, Enum) else self.value
+        # `true`/`false`, as the data and the other constraint messages write them.
+        text = str(value).lower() if isinstance(value, bool) else value
+        return f"`{self.field_name}` {operator} `{text}`"
+
+    @override
     def json_schema(self, model_class: type[BaseModel]) -> JsonDict:
         property_name = apply_alias(model_class, self.field_name)
         return {
             "properties": {property_name: {"const": to_jsonable_python(self.value)}}
         }
+
+
+def quote_field_names(field_names: Sequence[str]) -> str:
+    """
+    Render field names as a comma-separated list of backtick-quoted names.
+
+    Parameters
+    ----------
+    field_names : Sequence[str]
+        The names to quote, in the order to list them.
+
+    Returns
+    -------
+    str
+        The quoted names joined by ", ".
+
+    Example
+    -------
+    >>> quote_field_names(("foo", "bar"))
+    '`foo`, `bar`'
+    """
+    return ", ".join(f"`{f}`" for f in field_names)
+
+
+def pluralize(count: int, singular: str, plural: str | None = None) -> str:
+    """
+    Choose the form of a word that agrees with a count, like Rails' `pluralize`.
+
+    Parameters
+    ----------
+    count : int
+        How many of the thing there are.
+    singular : str
+        The form used for a count of one.
+    plural : str | None
+        The form used for any other count. Defaults to `singular` plus "s".
+
+    Returns
+    -------
+    str
+        `singular` when `count` is one, otherwise the plural form.
+
+    Example
+    -------
+    >>> pluralize(1, "field")
+    'field'
+    >>> pluralize(2, "field")
+    'fields'
+    >>> pluralize(2, "is", "are")
+    'are'
+    """
+    if count == 1:
+        return singular
+    return plural if plural is not None else f"{singular}s"
 
 
 def apply_alias(model_class: type[BaseModel], field_name: str) -> str:

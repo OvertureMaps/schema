@@ -58,15 +58,49 @@ def test_error_invalid_model_class(count: int, model_class: type[BaseModel]) -> 
 
 
 @pytest.mark.parametrize(
-    "count,model_class,factory",
+    "count,model_class,expected",
     [
-        (1, create_model("case11", foo=(int | None, None)), lambda x: x()),
+        (
+            1,
+            create_model("Empty"),
+            "`MinFieldsSetConstraint` requires a minimum of 1 field to be set, but model "
+            "`Empty` has only 0 explicit fields and does not retain extra fields "
+            "(config 'extra' is to None)",
+        ),
+        (
+            2,
+            create_model("OneField", foo=(int | None, ...)),
+            "`MinFieldsSetConstraint` requires a minimum of 2 fields to be set, but model "
+            "`OneField` has only 1 explicit field and does not retain extra fields "
+            "(config 'extra' is to None)",
+        ),
+    ],
+)
+def test_error_invalid_model_class_message(
+    count: int, model_class: type[BaseModel], expected: str
+) -> None:
+    with pytest.raises(TypeError) as exc_info:
+        MinFieldsSetConstraint(count).validate_class(model_class)
+
+    assert str(exc_info.value) == expected
+
+
+@pytest.mark.parametrize(
+    "count,model_class,factory,expected",
+    [
+        (
+            1,
+            create_model("case11", foo=(int | None, None)),
+            lambda x: x(),
+            "At least 1 field must be present, but none is (`MinFieldsSetConstraint`)",
+        ),
         (
             1,
             create_model(
                 "case12", foo=(int | None, None), __config__=ConfigDict(extra="allow")
             ),
             lambda x: x(),
+            "At least 1 field must be present, but none is (`MinFieldsSetConstraint`)",
         ),
         (
             2,
@@ -74,6 +108,7 @@ def test_error_invalid_model_class(count: int, model_class: type[BaseModel]) -> 
                 "case21", foo=(int | None, None), __config__=ConfigDict(extra="allow")
             ),
             lambda x: x(foo=42),
+            "At least 2 fields must be present, but only 1 is (`MinFieldsSetConstraint`)",
         ),
         (
             2,
@@ -81,21 +116,25 @@ def test_error_invalid_model_class(count: int, model_class: type[BaseModel]) -> 
                 "case22", foo=(int | None, None), __config__=ConfigDict(extra="allow")
             ),
             lambda x: x(bar=42),
+            "At least 2 fields must be present, but only 1 is (`MinFieldsSetConstraint`)",
         ),
         (
             2,
             create_model("case23", foo=(int | None, None), bar=(str | None, None)),
             lambda x: x(),
+            "At least 2 fields must be present, but none is (`MinFieldsSetConstraint`)",
         ),
         (
             2,
             create_model("case23", foo=(int | None, None), bar=(str | None, None)),
             lambda x: x(foo=42),
+            "At least 2 fields must be present, but only 1 is (`MinFieldsSetConstraint`)",
         ),
         (
             2,
             create_model("case23", foo=(int | None, None), bar=(str | None, None)),
             lambda x: x(bar="baz"),
+            "At least 2 fields must be present, but only 1 is (`MinFieldsSetConstraint`)",
         ),
     ],
 )
@@ -103,6 +142,7 @@ def test_error_invalid_model_instance(
     count: int,
     model_class: type[BaseModel],
     factory: Callable[[type[BaseModel]], BaseModel],
+    expected: str,
 ) -> None:
     constraint = MinFieldsSetConstraint(count)
 
@@ -110,11 +150,9 @@ def test_error_invalid_model_instance(
 
     model_instance = factory(model_class)
 
-    with pytest.raises(
-        ValueError,
-        match=r"only \d+ fields are explicitly set, but a minimum of \d+ are required",
-    ):
+    with pytest.raises(ValueError) as exc_info:
         constraint.validate_instance(model_instance)
+    assert str(exc_info.value) == expected
 
 
 @pytest.mark.parametrize(
