@@ -1131,7 +1131,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "deepdiff", specifier = ">=8.6.0" },
-    { name = "jsonpath-ng", specifier = ">=1.7.0" },
+    { name = "jsonpath-ng", specifier = ">=1.9.0" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20250516" },
     { name = "types-shapely", specifier = ">=2.1.0.20250710" },
 ]
