@@ -3,6 +3,7 @@ Constraints on fields with string values.
 """
 
 import re
+from functools import cache
 from typing import Any, NoReturn
 
 from pydantic import (
@@ -11,7 +12,7 @@ from pydantic import (
     ValidationError,
     ValidationInfo,
 )
-from pydantic_core import InitErrorDetails, core_schema
+from pydantic_core import InitErrorDetails, SchemaError, SchemaValidator, core_schema
 
 from .field_constraint import FieldConstraint
 
@@ -54,8 +55,118 @@ class StringConstraint(FieldConstraint):
         )
 
 
+# Regex flags with an inline-group form. The inline form is how a flag reaches
+# a regex engine other than Python's `re`: Pydantic's (Rust) engine, Spark's
+# `rlike`, and the JSON Schema `pattern`. `re.UNICODE` has no entry: it is
+# Python's implicit default on a compiled `str` pattern, every target engine is
+# Unicode-aware without it, and the other engines reject `(?u)`.
+_INLINE_FLAG_LETTERS: tuple[tuple[re.RegexFlag, str], ...] = (
+    (re.IGNORECASE, "i"),
+    (re.MULTILINE, "m"),
+    (re.DOTALL, "s"),
+    (re.VERBOSE, "x"),
+)
+_INLINE_FLAGS = re.UNICODE | re.IGNORECASE | re.MULTILINE | re.DOTALL | re.VERBOSE
+# A global inline group, which Python requires at the start of the pattern.
+_LEADING_INLINE_GROUP = re.compile(r"\(\?([a-zA-Z]+)\)")
+
+
+def inline_pattern_source(pattern: re.Pattern[str]) -> str:
+    """Render a compiled pattern as source an engine other than `re` can honor.
+
+    Prepends an inline flag group (e.g. `(?i)`), so the flags are part of the
+    source text rather than `re.compile` arguments no other engine sees. A
+    flag the source already sets in its leading inline group is not repeated.
+
+    Parameters
+    ----------
+    pattern : re.Pattern[str]
+        The compiled pattern.
+
+    Returns
+    -------
+    str
+        The pattern source, prefixed with an inline group for any flag the
+        source does not already set inline.
+
+    Raises
+    ------
+    ValueError
+        If the pattern has a flag with no inline form.
+    """
+    unsupported = re.RegexFlag(pattern.flags & ~_INLINE_FLAGS)
+    if unsupported:
+        raise ValueError(
+            f"Regex flag {unsupported!r} has no inline form, so only Python's "
+            f"`re` would apply it: {pattern.pattern!r}"
+        )
+    leading = _LEADING_INLINE_GROUP.match(pattern.pattern)
+    inline = leading.group(1) if leading else ""
+    letters = "".join(
+        c
+        for flag, c in _INLINE_FLAG_LETTERS
+        if pattern.flags & flag and c not in inline
+    )
+    return f"(?{letters}){pattern.pattern}" if letters else pattern.pattern
+
+
+@cache
+def _pattern_validator(source: str) -> SchemaValidator:
+    """Build, once per pattern source, the validator `PatternConstraint` enforces.
+
+    Parameters
+    ----------
+    source : str
+        Pattern source, flags inline.
+
+    Returns
+    -------
+    SchemaValidator
+        A `str` validator for `source` on Pydantic's Rust regex engine.
+    """
+    return SchemaValidator(_pattern_schema(source))
+
+
+def _pattern_schema(source: str) -> core_schema.StringSchema:
+    return core_schema.str_schema(pattern=source, regex_engine="rust-regex")
+
+
+def _is_own_mismatch(error: ValidationError, source: str) -> bool:
+    return any(
+        e["type"] == "string_pattern_mismatch"
+        and e.get("ctx", {}).get("pattern") == source
+        for e in error.errors()
+    )
+
+
 class PatternConstraint(StringConstraint):
-    """Generic pattern-based string constraint.
+    r"""Generic pattern-based string constraint.
+
+    Pydantic enforces the pattern with its own `pattern` support, which uses
+    its Rust regex engine, and this constraint restates a mismatch in its own
+    `error_message`. Consequences of the Rust engine:
+
+    - `$` means absolute end of input, as it does in ECMA regex (JSON Schema)
+      and as `\z` does in Java (Spark). Python's `re` lets `$` match before a
+      trailing newline; the Rust engine does not. The model's `regex_engine`
+      setting does not change this.
+    - The pattern may match anywhere in the value, as it does in JSON Schema
+      and Spark's `rlike`, rather than only at the start as `re.match` would.
+      Anchor it with `^` to match from the start.
+    - `\s` follows Unicode `White_Space`, which excludes U+001C to U+001F.
+      Python's `re` counts those four as whitespace; ECMA regex does not.
+    - Lookaround, backreferences and `\Z` are unsupported. A pattern using
+      them raises `ValueError` at construction.
+    - `flags` become an inline group (`(?i)...`) at the start of the pattern
+      source, which Pydantic enforces and the JSON Schema `pattern` publishes.
+      ECMA regex has no such group, so a JSON Schema validator rejects a
+      flagged pattern, and codegen's Spark check supports only
+      `re.IGNORECASE`. A flag with no inline form raises `ValueError`.
+
+    `pattern` is a compiled `re.Pattern` because codegen reads it to render
+    documentation and to build the Spark check. `validate` checks a value
+    with the same engine; model validation does not call it, so a subclass
+    that overrides it changes nothing a model enforces.
 
     Parameters
     ----------
@@ -65,13 +176,14 @@ class PatternConstraint(StringConstraint):
         Error message template. Use `{value}` to interpolate the failing
         value (the only available placeholder).
     flags : int
-        Regex flags passed to `re.compile`.
+        Regex flags: any of `re.IGNORECASE`, `re.MULTILINE`, `re.DOTALL` and
+        `re.VERBOSE`.
     description : str | None
         JSON Schema `description` annotation.
     min_length : int | None
-        JSON Schema `minLength` annotation.
+        JSON Schema `minLength` annotation. Annotation only; not enforced.
     max_length : int | None
-        JSON Schema `maxLength` annotation.
+        JSON Schema `maxLength` annotation. Annotation only; not enforced.
     """
 
     def __init__(
@@ -89,18 +201,81 @@ class PatternConstraint(StringConstraint):
         self.description = description
         self.min_length = min_length
         self.max_length = max_length
+        try:
+            _pattern_validator(self._source)
+        except SchemaError as error:
+            raise ValueError(
+                f"Pydantic's regex engine cannot compile {pattern!r}: {error}"
+            ) from error
 
-    def validate(self, value: str, info: ValidationInfo) -> None:
-        if not self.pattern.match(value):
+    @property
+    def _source(self) -> str:
+        return inline_pattern_source(self.pattern)
+
+    def validate(self, value: Any, info: ValidationInfo) -> None:
+        """Check `value` against the pattern the way model validation does.
+
+        Parameters
+        ----------
+        value : Any
+            The value to check.
+        info : ValidationInfo
+            Validation info; its `context` may give a `loc_prefix`.
+
+        Raises
+        ------
+        ValidationError
+            If `value` does not match, with this constraint's message.
+        """
+        source = self._source
+        try:
+            _pattern_validator(source).validate_python(value)
+        except ValidationError as error:
+            if not _is_own_mismatch(error, source):
+                raise
             self._raise_validation_error(
                 value, info, self.error_message.format(value=value)
             )
+
+    def __get_pydantic_core_schema__(
+        self, source: type[Any], handler: GetCoreSchemaHandler
+    ) -> core_schema.CoreSchema:
+        pattern = self._source
+        inner = handler(source)
+        # Merging into a bare `str` schema keeps the pattern in the published
+        # JSON Schema. Anything else, including a `str` schema that already
+        # has a pattern, gets the pattern as a separate step, since merging
+        # would replace the existing one.
+        if inner["type"] == "str" and "pattern" not in inner:
+            enforced: core_schema.CoreSchema = {
+                **inner,
+                "pattern": pattern,
+                "regex_engine": "rust-regex",
+            }
+        else:
+            enforced = core_schema.chain_schema([inner, _pattern_schema(pattern)])
+
+        def restate(value: Any, next_: Any, info: ValidationInfo) -> Any:
+            try:
+                return next_(value)
+            except ValidationError as error:
+                # Restate only this constraint's own mismatch. A non-string
+                # input, or another pattern's mismatch, keeps its own error.
+                if not _is_own_mismatch(error, pattern):
+                    raise
+                if isinstance(value, (bytes, bytearray)):
+                    value = value.decode()
+                self._raise_validation_error(
+                    value, info, self.error_message.format(value=value)
+                )
+
+        return core_schema.with_info_wrap_validator_function(restate, enforced)
 
     def __get_pydantic_json_schema__(
         self, core_schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
     ) -> dict[str, Any]:
         json_schema = handler(core_schema)
-        json_schema["pattern"] = self.pattern.pattern
+        json_schema["pattern"] = self._source
         if self.description is not None:
             json_schema["description"] = self.description
         if self.min_length is not None:
@@ -209,27 +384,14 @@ class SnakeCaseConstraint(PatternConstraint):
 
 
 class StrippedConstraint(PatternConstraint):
-    r"""Allows only strings that have no leading/trailing whitespace.
-
-    Uses `\Z` (absolute end-of-string) instead of `$` because
-    Python's `$` matches before a trailing `\n`. ECMA regex (used by
-    JSON Schema) treats `$` as absolute end-of-string, so the JSON
-    schema output swaps `\Z` back to `$`.
-    """
+    """Allows only strings that have no leading/trailing whitespace."""
 
     def __init__(self) -> None:
         super().__init__(
-            pattern=r"^(\S(.*\S)?)?\Z",
+            pattern=r"^(\S(.*\S)?)?$",
             error_message="String cannot have leading or trailing whitespace: {value}",
             description="String with no leading/trailing whitespace",
         )
-
-    def __get_pydantic_json_schema__(
-        self, core_schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
-    ) -> dict[str, Any]:
-        json_schema = super().__get_pydantic_json_schema__(core_schema, handler)
-        json_schema["pattern"] = self.pattern.pattern.replace(r"\Z", "$")
-        return json_schema
 
 
 class PhoneNumberConstraint(PatternConstraint):

@@ -1,8 +1,9 @@
 import re
+from types import SimpleNamespace
 from typing import Annotated
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from overture.schema.system.field_constraint.string import (
     CountryCodeAlpha2Constraint,
@@ -83,6 +84,13 @@ PATTERN_CONSTRAINT_CASES = [
 
 
 PATTERN_CONSTRAINT_IDS = [cls.__name__ for cls, *_ in PATTERN_CONSTRAINT_CASES]
+
+# A valid value plus "\n" must fail on `$`. Phone numbers are excluded: their
+# `\s` class accepts the newline itself, so `$` is never what rejects it.
+NEWLINE_CASES = [
+    case for case in PATTERN_CONSTRAINT_CASES if case[0] is not PhoneNumberConstraint
+]
+NEWLINE_IDS = [cls.__name__ for cls, *_ in NEWLINE_CASES]
 
 
 class TestStringConstraints:
@@ -183,7 +191,146 @@ class TestStringConstraints:
 
     def test_stripped_constraint_pattern_string(self) -> None:
         """Codegen extracts the regex via constraint.pattern.pattern."""
-        assert StrippedConstraint().pattern.pattern == r"^(\S(.*\S)?)?\Z"
+        assert StrippedConstraint().pattern.pattern == r"^(\S(.*\S)?)?$"
+
+    def test_non_string_input_reports_type_not_pattern(self) -> None:
+        """A non-string input is a type error, not a failed pattern match.
+
+        The constraint's message explains what the regex means, so applying
+        it to `123` would claim the value is a badly formatted country code
+        rather than not a string at all.
+        """
+
+        class Model(BaseModel):
+            value: Annotated[str, CountryCodeAlpha2Constraint()]
+
+        with pytest.raises(ValidationError) as excinfo:
+            Model(value=123)  # type: ignore[arg-type]
+        assert excinfo.value.errors()[0]["type"] == "string_type"
+
+    def test_stripped_constraint_rejects_trailing_newline(self) -> None:
+        """`$` anchors at absolute end, as it does for JSON Schema and Spark.
+
+        Python's `re` would accept `"x\n"` here; enforcement is Pydantic's
+        native pattern, which anchors the way every other consumer of the
+        schema does.
+        """
+
+        class Model(BaseModel):
+            value: Annotated[str, StrippedConstraint()]
+
+        with pytest.raises(ValidationError):
+            Model(value="x\n")
+
+    @pytest.mark.parametrize(
+        "constraint_cls,valid,invalid,error_substr",
+        NEWLINE_CASES,
+        ids=NEWLINE_IDS,
+    )
+    def test_dollar_rejects_trailing_newline(
+        self,
+        constraint_cls: type,
+        valid: list[str],
+        invalid: list[str],
+        error_substr: str,
+    ) -> None:
+        """`$` anchors at absolute end for every pattern constraint.
+
+        Python's `re` lets `$` match before a trailing newline, so it would
+        accept `"en\n"` as a language tag and `"ab\n"` as whitespace-free.
+        """
+
+        class Model(BaseModel):
+            value: Annotated[str, constraint_cls()]
+
+        with pytest.raises(ValidationError) as excinfo:
+            Model(value=valid[0] + "\n")
+        assert error_substr in str(excinfo.value)
+
+    def test_dollar_rejects_trailing_newline_under_python_re_config(self) -> None:
+        """The constraint's engine does not follow the model's `regex_engine`."""
+
+        class Model(BaseModel):
+            model_config = ConfigDict(regex_engine="python-re")
+            value: Annotated[str, LanguageTagConstraint()]
+
+        with pytest.raises(ValidationError):
+            Model(value="en\n")
+
+    def test_unanchored_pattern_matches_anywhere(self) -> None:
+        """A pattern without `^` is a search, as in JSON Schema and Spark."""
+
+        class Model(BaseModel):
+            value: Annotated[str, PatternConstraint("b", "bad: {value}")]
+
+        assert Model(value="ab").value == "ab"
+
+    def test_validate_uses_the_enforcing_engine(self) -> None:
+        constraint = LanguageTagConstraint()
+        info = SimpleNamespace(context=None)
+
+        constraint.validate("en", info)  # type: ignore[arg-type]
+        with pytest.raises(ValidationError, match="language tag: en\n"):
+            constraint.validate("en\n", info)  # type: ignore[arg-type]
+
+    def test_preserves_earlier_pattern_on_same_field(self) -> None:
+        """A pattern declared before the constraint is enforced, not replaced."""
+
+        class Model(BaseModel):
+            value: Annotated[str, Field(pattern=r"^U"), CountryCodeAlpha2Constraint()]
+
+        with pytest.raises(ValidationError) as excinfo:
+            Model(value="CA")
+        assert excinfo.value.errors()[0]["type"] == "string_pattern_mismatch"
+
+    def test_restates_only_its_own_pattern_failure(self) -> None:
+        """Another pattern's mismatch is not reported in this constraint's words."""
+
+        class Model(BaseModel):
+            value: Annotated[
+                str,
+                CountryCodeAlpha2Constraint(),
+                Field(pattern=r"^U"),
+                NoWhitespaceConstraint(),
+            ]
+
+        with pytest.raises(ValidationError) as excinfo:
+            Model(value="CA")
+        assert excinfo.value.errors()[0]["type"] == "string_pattern_mismatch"
+
+    def test_bytes_input_reported_as_string(self) -> None:
+        class Model(BaseModel):
+            value: Annotated[str, CountryCodeAlpha2Constraint()]
+
+        with pytest.raises(ValidationError) as excinfo:
+            Model(value=b"usa")  # type: ignore[arg-type]
+        assert "country code: usa" in str(excinfo.value)
+
+    def test_rejects_flag_without_inline_form(self) -> None:
+        with pytest.raises(ValueError, match="flag"):
+            PatternConstraint(r"^\w+$", "bad: {value}", flags=re.ASCII)
+
+    @pytest.mark.parametrize(
+        "pattern,flags",
+        [(r"^[a-z]+$", re.IGNORECASE), (r"(?i)^[a-z]+$", 0)],
+        ids=["flags-argument", "inline-group"],
+    )
+    def test_flag_published_once_as_inline_group(
+        self, pattern: str, flags: int
+    ) -> None:
+        class Model(BaseModel):
+            value: Annotated[str, PatternConstraint(pattern, "bad: {value}", flags)]
+
+        assert Model(value="AB").value == "AB"
+        schema = Model.model_json_schema()["properties"]["value"]
+        assert schema["pattern"] == r"(?i)^[a-z]+$"
+
+    @pytest.mark.parametrize("pattern", [r"^(?=a)\w+$", r"^(a)\1$", r"^a\Z"])
+    def test_rejects_pattern_unsupported_by_validation_engine(
+        self, pattern: str
+    ) -> None:
+        with pytest.raises(ValueError, match=re.escape(pattern)):
+            PatternConstraint(pattern, "bad: {value}")
 
 
 class TestJsonSchemaGeneration:
