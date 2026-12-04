@@ -12,7 +12,11 @@ from typing_extensions import override
 
 from .._json_schema import get_static_json_schema_extra, put_one_of
 from ..create_model import ModelT
-from .model_constraint import FieldGroupConstraint, apply_alias
+from .model_constraint import (
+    FieldGroupConstraint,
+    apply_alias,
+    quote_field_names,
+)
 
 
 def radio_group(*field_names: str) -> Callable[[type[ModelT]], type[ModelT]]:
@@ -57,10 +61,7 @@ def radio_group(*field_names: str) -> Callable[[type[ModelT]], type[ModelT]]:
     >>> try:
     ...     MyModel(bar=False)
     ... except ValidationError as e:
-    ...    assert (
-    ...        "exactly one field from the `bool` field group [foo, bar] must be True, "
-    ...        "but none is True"
-    ...    ) in str(e)
+    ...    assert "Exactly one of `foo`, `bar` must be `true`, but none is" in str(e)
     ...    print("Validation failed")
     Validation failed
     """
@@ -134,17 +135,12 @@ class RadioGroupConstraint(FieldGroupConstraint):
         if len(true_fields) == 1:
             return
         elif len(true_fields) == 0:
-            msg = "none is True"
-        elif len(true_fields) == 2:
-            msg = (
-                f"both of these fields are True: {true_fields[0]} and {true_fields[1]}"
-            )
-        else:
-            msg = f"all of these fields are True: {', '.join(true_fields)}"
-        raise ValueError(
-            f"exactly one field from the `bool` field group [{', '.join(self.field_names)}] "
-            f"must be True, but {msg} (`{self.name}`)"
-        )
+            raise self._violation("none is")
+        raise self._violation(f"{quote_field_names(true_fields)} are")
+
+    @override
+    def describe(self) -> str:
+        return f"Exactly one of {quote_field_names(self.field_names)} must be `true`"
 
     @override
     def edit_config(self, model_class: type[BaseModel], config: ConfigDict) -> None:

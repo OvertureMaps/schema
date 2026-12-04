@@ -15,6 +15,7 @@ from .model_constraint import (
     FieldEqCondition,
     ModelConstraint,
     apply_alias,
+    quote_field_names,
 )
 
 
@@ -60,10 +61,7 @@ def require_any_true(
     >>> try:
     ...     MyModel(bar=False)
     ... except ValidationError as e:
-    ...    assert (
-    ...        "at least one field from the condition group [foo, bar] must be True, "
-    ...        "but none is True"
-    ...    ) in str(e)
+    ...    assert "At least one of `foo`, `bar` must be `true`, but none is" in str(e)
     ...    print("Validation failed")
     Validation failed
     """
@@ -118,7 +116,8 @@ class RequireAnyTrueConstraint(ModelConstraint):
             return condition.field_name
         return None
 
-    def __validation_error_message(self) -> str:
+    @override
+    def describe(self) -> str:
         true_field_names = [
             field_name
             for condition in self.conditions
@@ -126,13 +125,10 @@ class RequireAnyTrueConstraint(ModelConstraint):
         ]
         if len(true_field_names) == len(self.conditions):
             return (
-                "at least one field from the condition group "
-                f"[{', '.join(true_field_names)}] must be True, but none is True"
+                f"At least one of {quote_field_names(true_field_names)} must be `true`"
             )
-        return (
-            "at least one condition from the condition group "
-            f"[{', '.join(repr(condition) for condition in self.conditions)}] "
-            "must be True, but none is True"
+        return "At least one of these conditions must be true: " + ", ".join(
+            condition.describe() for condition in self.conditions
         )
 
     @staticmethod
@@ -159,7 +155,7 @@ class RequireAnyTrueConstraint(ModelConstraint):
         if any(condition.eval(model_instance) for condition in self.conditions):
             return
 
-        raise ValueError(f"{self.__validation_error_message()} (`{self.name}`)")
+        raise self._violation("none is")
 
     @override
     def edit_config(self, model_class: type[BaseModel], config: ConfigDict) -> None:

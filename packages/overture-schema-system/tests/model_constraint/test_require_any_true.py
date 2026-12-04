@@ -70,7 +70,7 @@ def test_error_no_true_value(kwargs: dict[str, bool | None]) -> None:
 
     with pytest.raises(
         ValidationError,
-        match=r"at least one field from the condition group \[foo, bar\] must be True, but none is True",
+        match="At least one of `foo`, `bar` must be `true`, but none is",
     ):
         TestModel(**kwargs)
 
@@ -104,7 +104,7 @@ def test_error_no_matching_generic_condition(kwargs: dict[str, str | None]) -> N
 
     with pytest.raises(
         ValidationError,
-        match=r"at least one condition from the condition group \[FieldEqCondition\(field_name='foo', value='bar'\)\] must be True, but none is True",
+        match="At least one of these conditions must be true: `foo` = `bar`, but none is",
     ):
         TestModel(**kwargs)
 
