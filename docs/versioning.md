@@ -15,6 +15,7 @@ Reference and how-to for package versions and releases. Branch mechanics and the
   - [Changelog quick start](#changelog-quick-start)
   - [Add a changelog fragment](#add-a-changelog-fragment)
   - [Cut a release](#cut-a-release)
+  - [Keep a release PR's changelogs current](#keep-a-release-prs-changelogs-current)
 - [Why](#why)
 
 ## Reference
@@ -72,10 +73,19 @@ pattern: an explicit specifier in `project.dependencies` (e.g.
 entry. Development resolves against the workspace source; built wheels carry
 the specifier.
 
-Floors are maintained by hand. Raise a floor only when your package needs
-something from the newer dependency version; floors carry released versions
-only, never a `.postN` suffix. Major bumps are the exception, they must
-cascade (see [Guardrails](#guardrails)).
+A floor names a release version, never a `.postN` suffix. At release time
+`scripts/infer_versions.py --apply` raises every floor the version cascade
+implies: a package that depends on a bumped package gets a floor at the
+dependency's new version, whether or not its own code changed, so that upgrading
+the dependent also delivers the dependency's fix
+([OvertureMaps/schema-wg#441](https://github.com/OvertureMaps/schema-wg/issues/441)).
+A floor raised for any other reason, such as a change that needs something from a
+newer dependency version, is edited by hand.
+
+`--apply` raises every floor the cascade implies each time it runs, so a floor
+meant to stay lower is lowered after the last run. A floor on a dependency that
+takes a major bump cannot be lower: the version check fails (see
+[Guardrails](#guardrails)).
 
 ### Tag scheme
 
@@ -158,7 +168,9 @@ packages/<package>/changelog.d/<issue-or-pr>.<type>.md
 | `misc` | Tooling / internal changes |
 
 The file body is the note itself, written in past tense
-(e.g. `Added `provider` to the sources resource.`). Preview the rendered section:
+(e.g. `Added `provider` to the sources resource.`). Wrap it or not: `make changelog`
+joins each paragraph onto one line before the build, since GitHub renders every newline
+in a release's notes as a line break. Preview the rendered section:
 
 ```bash
 # from the repo root
@@ -175,18 +187,39 @@ changes that package, whether or not it bumps the version.
 
 ### Cut a release
 
-1. Bump the version in the package's `pyproject.toml`, then fold its fragments
-   into `CHANGELOG.md` from the repo root:
+1. On a release branch, write the bumps into each released package's
+   `pyproject.toml`, then fold the fragments of every package into its
+   `CHANGELOG.md`, from the repo root:
 
    ```bash
-   uv run towncrier build --config pyproject.toml --dir packages/<package> --version <version>
+   uv run --script scripts/infer_versions.py --apply
+   uv lock
+   make changelog [PACKAGE=<package>] [DATE=<yyyy-mm-dd>]
+   git add -A packages uv.lock
+   git commit --signoff -m 'chore(release): draft <version> changelogs'
    ```
 
-   `--version` is required: towncrier only discovers a version from its
+   `--apply` writes the version the table infers for each bumped package and the
+   floors the cascade raises, and lowers neither. A version or floor raised by
+   hand stays, and every dependent of a raised version takes a bump at least the
+   size of the step from the last release to it. A version or floor lowered by
+   hand below the inferred one is raised again by the next run.
+
+   A shallow clone is deepened from `origin` until the release tags are
+   reachable; the script exits with an error when it cannot be.
+
+   The target runs `uv run towncrier build --config pyproject.toml --dir
+   packages/<package> --version <version> --yes` for each package with
+   fragments, at the version in that package's own `pyproject.toml`: the
+   version `scripts/infer_versions.py` wrote. `PACKAGE` restricts the build to
+   one package under `packages/`. The
+   version is passed explicitly because towncrier only discovers one from its
    [config file](https://towncrier.readthedocs.io/en/stable/configuration.html)
    (`version` or `package` key), and our config is the shared root
    `pyproject.toml`, which deliberately has neither so one number can't stamp
-   every package. Pass the version you just bumped to.
+   every package. `DATE` stamps the sections with a day other than today. The
+   target fails on a package whose `CHANGELOG.md` already has a section for its
+   version.
 
    Patch and minor bumps target `main`; major bumps go via `vnext` and reach
    `main` through a release merge.
@@ -216,6 +249,69 @@ flowchart LR
     B --> G[docs-publish:<br/>overture-schema vanity tag] --> H[docs site rebuild]
     I[no-bump merge] --> F[.postN internal build<br/>CodeArtifact only]
 ```
+
+### Keep a release PR's changelogs current
+
+A release PR opened ahead of the release has the built changelogs, so reviewers
+read them next to the version bumps. A build consumes fragments, so a change that
+lands on `main` afterward is handled by rebuilding, never by running the build
+again on top. Keep the build in the last commit of the branch,
+`chore(release): draft <version> changelogs`, so it can be dropped and redone.
+Hand edits go under it: after one, drop the drafted commit, commit the edit with
+the `uv.lock` that `uv lock` rewrites, then apply and rebuild as in steps 2 and 3
+below. An edit left on top is what the next drop removes.
+
+1. Record the branch tip (`OLD`), drop the drafted commit and rebase onto the new
+   `main`. Consumed fragments come back to `changelog.d/`, next to the ones `main`
+   gained:
+
+   ```bash
+   git rev-parse <release-branch>
+   git fetch origin
+   git switch <release-branch>
+   git switch -C <release-branch> HEAD~1
+   git rebase origin/main
+   ```
+
+2. Reconcile the version table. For each package, compare
+   `git log <package>-v<last-released>..origin/main -- packages/<package>` with its
+   fragments. `uv run --script scripts/infer_versions.py --apply` writes the bump
+   the fragments imply for each package; then run `uv lock`. `--apply` also
+   cascades each bump to every dependent, transitively, at the highest class among
+   a package's dependencies, its own fragments and a version raised by hand, and
+   writes the floors each package raises in its `pyproject.toml`.
+   `overture-schema-pyspark` follows `overture-schema` although it does not
+   declare it, because its wheel bundles code generated from the umbrella's
+   models; it has no floor to raise. Floors raised for any other reason are not
+   inferred and stay a manual comparison.
+3. Rebuild and commit:
+
+   ```bash
+   make changelog [DATE=<yyyy-mm-dd>]
+   git add -A packages uv.lock
+   git commit --signoff -m "chore(release): draft <version> changelogs"
+   ```
+
+4. A change that needs this release, such as a raised workspace floor, lands as a PR
+   stacked on this branch. It adds fragments, and a version bump for a package this
+   branch does not yet bump, but builds nothing, because the build belongs to this
+   branch. After each rebuild of this branch, move it onto the new tip:
+
+   ```bash
+   git rebase --onto <release-branch> OLD <stacked-branch>
+   ```
+
+   Once it merges into this branch, its fragments sit after the drafted commit. Drop
+   that commit, then apply and rebuild as in steps 2 and 3:
+
+   ```bash
+   git rebase --onto <drafted-commit>~1 <drafted-commit>
+   ```
+
+Two conflicts to expect: a change to a fragment this branch deleted gives a
+modify/delete conflict in step 1 (keep the file, then rebuild), and a `main` commit
+that edits a drafted `CHANGELOG.md` conflicts there too (take `main`'s side, then
+rebuild).
 
 ## Why
 
