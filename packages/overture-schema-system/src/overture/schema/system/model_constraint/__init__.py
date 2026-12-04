@@ -8,6 +8,8 @@ from .model_constraint import (
     Not,
     OptionalFieldGroupConstraint,
     apply_alias,
+    pluralize,
+    quote_field_names,
 )
 from .no_extra_fields import NoExtraFieldsConstraint, no_extra_fields
 from .radio_group import RadioGroupConstraint, radio_group
@@ -33,6 +35,8 @@ __all__ = [
     "forbid_if",
     "min_fields_set",
     "no_extra_fields",
+    "pluralize",
+    "quote_field_names",
     "radio_group",
     "require_any_of",
     "require_any_true",

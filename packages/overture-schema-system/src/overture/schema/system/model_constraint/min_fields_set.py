@@ -9,7 +9,7 @@ from typing_extensions import override
 
 from .._json_schema import get_static_json_schema_extra
 from ..create_model import ModelT
-from .model_constraint import ModelConstraint
+from .model_constraint import ModelConstraint, pluralize
 
 
 def min_fields_set(count: int) -> Callable[[type[ModelT]], type[ModelT]]:
@@ -99,9 +99,11 @@ class MinFieldsSetConstraint(ModelConstraint):
         extra = model_class.model_config.get("extra", None)
         if not extra == "allow":
             raise TypeError(
-                f"`{self.name}` requires a minimum of {self.count} fields to be set, but model "
-                f"`{model_class.__name__}` has only {num_fields} explicit fields and does not "
-                f"retain extra fields (config 'extra' is to {extra!r})"
+                f"`{self.name}` requires a minimum of {self.count} "
+                f"{pluralize(self.count, 'field')} to be set, but model "
+                f"`{model_class.__name__}` has only {num_fields} explicit "
+                f"{pluralize(num_fields, 'field')} and does not retain extra fields "
+                f"(config 'extra' is to {extra!r})"
             )
 
     @override
@@ -109,11 +111,16 @@ class MinFieldsSetConstraint(ModelConstraint):
         super().validate_instance(model_instance)
 
         num_fields_set = len(model_instance.model_fields_set)
+        if num_fields_set == 0:
+            raise self._violation("none is")
         if num_fields_set < self.count:
-            raise ValueError(
-                f"only {num_fields_set} fields are explicitly set, but a minimum of {self.count} "
-                f"are required (`{self.name})`"
+            raise self._violation(
+                f"only {num_fields_set} {pluralize(num_fields_set, 'is', 'are')}"
             )
+
+    @override
+    def describe(self) -> str:
+        return f"At least {self.count} {pluralize(self.count, 'field')} must be present"
 
     @override
     def edit_config(self, model_class: type[BaseModel], config: ConfigDict) -> None:

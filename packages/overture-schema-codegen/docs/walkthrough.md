@@ -397,6 +397,10 @@ docstring, class name, and pattern. Otherwise it delegates to
 ### Model constraints
 
 `extraction/model_constraints.py` handles model-level constraints from decorators.
+Each constraint's text comes from its own `describe()` method, the same sentence its
+validation error starts with. `ModelConstraint` in `overture-schema-system` declares
+`describe()`, and a constraint defined in any package overrides it, so the reference
+documents a new constraint without a change to codegen.
 `analyze_model_constraints` returns two things in one pass: a list of section-level
 descriptions and a dict mapping field names to the constraint descriptions that
 reference them.
@@ -407,8 +411,9 @@ instead of three separate bullets. `_consolidation_key` groups constraints by `(
 field_names, condition_field_name)`. Groups with one member render normally; groups with
 multiple members produce consolidated prose.
 
-`NoExtraFieldsConstraint` is silently skipped -- it is a structural validation rule, not
-something a documentation reader acts on.
+`NoExtraFieldsConstraint` is documented like the rest, as a model-wide bullet with no
+field notes: a producer reads it to learn which structures reject a field the schema does
+not list.
 
 ## 9. Module layout
 

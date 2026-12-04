@@ -21,6 +21,25 @@ from overture.schema.system.model_constraint.model_constraint import (
     _MODEL_CONSTRAINT_KEY,
 )
 
+
+class _Constraint(ModelConstraint):
+    @override
+    def describe(self) -> str:
+        return f"`{self.name}` holds"
+
+
+class _FieldGroup(FieldGroupConstraint):
+    @override
+    def describe(self) -> str:
+        return f"`{self.name}` holds"
+
+
+class _OptionalFieldGroup(OptionalFieldGroupConstraint):
+    @override
+    def describe(self) -> str:
+        return f"`{self.name}` holds"
+
+
 ################################################################################
 #                               ModelConstraint                                #
 ################################################################################
@@ -31,10 +50,10 @@ class TestModelConstraint:
         with pytest.raises(
             TypeError, match="`name` must be a `str`, but 42 has type `int`"
         ):
-            ModelConstraint(name=cast(str, 42))
+            _Constraint(name=cast(str, 42))
 
     def test_init_valid_name(self) -> None:
-        foo = ModelConstraint("foo")
+        foo = _Constraint("foo")
 
         assert "foo" == foo.name
 
@@ -42,7 +61,7 @@ class TestModelConstraint:
         class TestModel(BaseModel):
             pass
 
-        constraint = ModelConstraint("foo")
+        constraint = _Constraint("foo")
 
         new_model = constraint.decorate(TestModel)
         assert new_model is not TestModel
@@ -60,7 +79,7 @@ class TestModelConstraint:
         class TestModel(BaseModel):
             model_config = prev_config
 
-        new_model = ModelConstraint("baz").decorate(TestModel)
+        new_model = _Constraint("baz").decorate(TestModel)
         assert new_model is not TestModel
         assert new_model.__name__ == TestModel.__name__
         assert new_model.__module__ == TestModel.__module__
@@ -71,7 +90,7 @@ class TestModelConstraint:
         class TestModel(BaseModel):
             pass
 
-        constraint = ModelConstraint("foo")
+        constraint = _Constraint("foo")
 
         extra_key = Key("foo")
         prev_metadata = Metadata({extra_key: "bar"})
@@ -99,13 +118,20 @@ class TestModelConstraint:
         self, model_class: object, expect: str
     ) -> None:
         with pytest.raises(TypeError, match=expect):
-            ModelConstraint("foo").decorate(cast(type[BaseModel], model_class))
+            _Constraint("foo").decorate(cast(type[BaseModel], model_class))
+
+    def test_describe_is_abstract(self) -> None:
+        class Undescribed(ModelConstraint):
+            pass
+
+        with pytest.raises(TypeError, match="describe"):
+            Undescribed("@undescribed")  # type: ignore[abstract]
 
     def test_decorate_error_invalid_model_class(self) -> None:
         class TestModel(BaseModel):
             pass
 
-        class TestConstraint(ModelConstraint):
+        class TestConstraint(_Constraint):
             @override
             def validate_class(self, model_class: type[BaseModel]) -> None:
                 raise TypeError("bar!")
@@ -124,13 +150,13 @@ class TestFieldGroupConstraint:
         with pytest.raises(
             TypeError, match="`field_names` must be a `tuple`, but 42 has type `int`"
         ):
-            FieldGroupConstraint("foo", cast(tuple[str, ...], 42))
+            _FieldGroup("foo", cast(tuple[str, ...], 42))
 
     def test_init_error_field_empty(self) -> None:
         with pytest.raises(
             ValueError, match="`field_names` cannot be empty, but it is"
         ):
-            FieldGroupConstraint("foo", ())
+            _FieldGroup("foo", ())
 
     def test_init_error_field_names_not_all_str(self) -> None:
         with pytest.raises(
@@ -139,7 +165,7 @@ class TestFieldGroupConstraint:
                 "`field_names` must contain only `str` values, but ('bar', 42) contains at least one non-`str` value"
             ),
         ):
-            FieldGroupConstraint("foo", cast(tuple[str, ...], ("bar", 42)))
+            _FieldGroup("foo", cast(tuple[str, ...], ("bar", 42)))
 
     def test_init_error_field_names_duplicated(self) -> None:
         with pytest.raises(
@@ -148,7 +174,7 @@ class TestFieldGroupConstraint:
                 "`field_names` must not contain duplicates, but ('bar', 'bar') contains at least one repeated value"
             ),
         ):
-            FieldGroupConstraint("foo", ("bar", "bar"))
+            _FieldGroup("foo", ("bar", "bar"))
 
     @pytest.mark.parametrize(
         "field_names",
@@ -158,7 +184,7 @@ class TestFieldGroupConstraint:
         ],
     )
     def test_init_valid_field_names(self, field_names: tuple[str, ...]) -> None:
-        constraint = FieldGroupConstraint("foo", field_names)
+        constraint = _FieldGroup("foo", field_names)
 
         assert field_names == constraint.field_names
 
@@ -177,7 +203,7 @@ class TestFieldGroupConstraint:
             foo: int
             bar: int
 
-        constraint = FieldGroupConstraint("Hello", field_names)
+        constraint = _FieldGroup("Hello", field_names)
         with pytest.raises(
             TypeError,
             match="`Hello` specifies one or more fields that are not in the model class `TestModel`",
@@ -198,7 +224,7 @@ class TestFieldGroupConstraint:
             foo: int
             bar: int
 
-        FieldGroupConstraint("Hello", field_names).decorate(TestModel)
+        _FieldGroup("Hello", field_names).decorate(TestModel)
 
 
 ################################################################################
@@ -224,7 +250,7 @@ class TestOptionalFieldGroupConstraint:
             bar: int | None = None
             baz: str | None = None
 
-        constraint = OptionalFieldGroupConstraint("Hello", field_names)
+        constraint = _OptionalFieldGroup("Hello", field_names)
 
         with pytest.raises(
             TypeError,
@@ -246,7 +272,7 @@ class TestOptionalFieldGroupConstraint:
             foo: int | None = None
             bar: str | None = None
 
-        OptionalFieldGroupConstraint("Hello", field_names).decorate(TestModel)
+        _OptionalFieldGroup("Hello", field_names).decorate(TestModel)
 
 
 ################################################################################

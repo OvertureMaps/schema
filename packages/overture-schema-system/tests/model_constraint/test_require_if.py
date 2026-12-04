@@ -57,17 +57,37 @@ def test_error_invalid_model_class(
 
 
 @pytest.mark.parametrize(
-    "constraint",
+    "constraint,expected",
     [
-        (RequireIfConstraint(["foo"], FieldEqCondition("qux", 42))),
-        (RequireIfConstraint(["bar"], FieldEqCondition("qux", 42))),
-        (RequireIfConstraint(["foo", "bar"], FieldEqCondition("qux", 42))),
-        (RequireIfConstraint(["foo", "baz"], FieldEqCondition("qux", 42))),
-        (RequireIfConstraint(["bar", "baz"], FieldEqCondition("qux", 42))),
-        (RequireIfConstraint(["foo", "bar", "baz"], FieldEqCondition("qux", 42))),
+        (
+            RequireIfConstraint(["foo"], FieldEqCondition("qux", 42)),
+            "`foo` is required when `qux` = `42`, but `foo` is not set (`RequireIfConstraint`)",
+        ),
+        (
+            RequireIfConstraint(["bar"], FieldEqCondition("qux", 42)),
+            "`bar` is required when `qux` = `42`, but `bar` is not set (`RequireIfConstraint`)",
+        ),
+        (
+            RequireIfConstraint(["foo", "bar"], FieldEqCondition("qux", 42)),
+            "`foo`, `bar` are required when `qux` = `42`, but `foo`, `bar` are not set (`RequireIfConstraint`)",
+        ),
+        (
+            RequireIfConstraint(["foo", "baz"], FieldEqCondition("qux", 42)),
+            "`foo`, `baz` are required when `qux` = `42`, but `foo` is not set (`RequireIfConstraint`)",
+        ),
+        (
+            RequireIfConstraint(["bar", "baz"], FieldEqCondition("qux", 42)),
+            "`bar`, `baz` are required when `qux` = `42`, but `bar` is not set (`RequireIfConstraint`)",
+        ),
+        (
+            RequireIfConstraint(["foo", "bar", "baz"], FieldEqCondition("qux", 42)),
+            "`foo`, `bar`, `baz` are required when `qux` = `42`, but `foo`, `bar` are not set (`RequireIfConstraint`)",
+        ),
     ],
 )
-def test_error_invalid_model_instance(constraint: RequireIfConstraint) -> None:
+def test_error_invalid_model_instance(
+    constraint: RequireIfConstraint, expected: str
+) -> None:
     class TestModel(BaseModel):
         foo: int | None = None
         bar: int | None = None
@@ -77,11 +97,9 @@ def test_error_invalid_model_instance(constraint: RequireIfConstraint) -> None:
     model_instance = TestModel(baz=41, qux=42)
 
     constraint.validate_class(TestModel)
-    with pytest.raises(
-        ValueError,
-        match="at least one field is not set to a value other than None:",
-    ):
+    with pytest.raises(ValueError) as exc_info:
         constraint.validate_instance(model_instance)
+    assert str(exc_info.value) == expected
 
 
 def test_create_success() -> None:
@@ -127,7 +145,7 @@ def test_error_fields_explicitly_none_when_condition_true() -> None:
     constraint = RequireIfConstraint(["foo", "bar"], FieldEqCondition("baz", 42))
     with pytest.raises(
         ValueError,
-        match="at least one field is not set to a value other than None",
+        match="`foo`, `bar` are required when `baz` = `42`, but `foo`, `bar` are not set",
     ):
         constraint.validate_instance(TestModel(foo=None, bar=None, baz=42))
 

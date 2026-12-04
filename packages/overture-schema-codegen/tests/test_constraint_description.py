@@ -58,116 +58,14 @@ def field_constraint_notes(
     return field_notes
 
 
-class TestDescribeSingleConstraint:
-    """Each constraint type produces readable prose."""
+class TestNoExtraFields:
+    """`@no_extra_fields` is documented like any other constraint."""
 
-    def test_require_any_of(self) -> None:
-        constraint = RequireAnyOfConstraint._create_internal(
-            "@require_any_of", "name", "description"
-        )
-        result = describe_model_constraints((constraint,))
-
-        assert result == ["At least one of `name`, `description` must be set"]
-
-    def test_radio_group(self) -> None:
-        constraint = RadioGroupConstraint._create_internal(
-            "@radio_group", "is_land", "is_territorial"
-        )
-        result = describe_model_constraints((constraint,))
-
-        assert result == ["Exactly one of `is_land`, `is_territorial` must be `true`"]
-
-    def test_require_any_true_true_fields(self) -> None:
-        constraint = RequireAnyTrueConstraint._create_internal(
-            "@require_any_true",
-            FieldEqCondition("is_land", True),
-            FieldEqCondition("is_territorial", True),
-        )
-        result = describe_model_constraints((constraint,))
-
-        assert result == ["At least one of `is_land`, `is_territorial` must be `true`"]
-
-    def test_require_any_true_generic_conditions(self) -> None:
-        constraint = RequireAnyTrueConstraint._create_internal(
-            "@require_any_true",
-            FieldEqCondition("field_a", "foo"),
-            FieldEqCondition("field_b", "bar"),
-        )
-        result = describe_model_constraints((constraint,))
-
-        assert result == [
-            "At least one of these conditions must be true: `field_a` = `foo`, `field_b` = `bar`"
-        ]
-
-    def test_min_fields_set(self) -> None:
-        constraint = MinFieldsSetConstraint._create_internal("@min_fields_set", 3)
-        result = describe_model_constraints((constraint,))
-
-        assert result == ["At least 3 fields must be set"]
-
-    def test_require_if_field_eq(self) -> None:
-        constraint = RequireIfConstraint._create_internal(
-            "@require_if", ["admin_level"], FieldEqCondition("subtype", "country")
-        )
-        result = describe_model_constraints((constraint,))
-
-        assert result == ["`admin_level` is required when `subtype` = `country`"]
-
-    def test_require_if_negated_condition(self) -> None:
-        """Not(FieldEqCondition) uses not-equal sign."""
-        constraint = RequireIfConstraint._create_internal(
-            "@require_if",
-            ["parent_division_id"],
-            Not(FieldEqCondition("subtype", "country")),
-        )
-        result = describe_model_constraints((constraint,))
-
-        assert result == ["`parent_division_id` is required when `subtype` ≠ `country`"]
-
-    def test_forbid_if_field_eq(self) -> None:
-        constraint = ForbidIfConstraint._create_internal(
-            "@forbid_if",
-            ["parent_division_id"],
-            FieldEqCondition("subtype", "country"),
-        )
-        result = describe_model_constraints((constraint,))
-
-        assert result == [
-            "`parent_division_id` is forbidden when `subtype` = `country`"
-        ]
-
-    def test_multi_field_uses_plural_verb(self) -> None:
-        """Multiple field names produce 'are required', not 'is required'."""
-        constraint = RequireIfConstraint._create_internal(
-            "@require_if",
-            ["foo", "bar"],
-            FieldEqCondition("flag", "on"),
-        )
-        result = describe_model_constraints((constraint,))
-
-        assert result == ["`foo`, `bar` are required when `flag` = `on`"]
-
-
-class TestDescribeFiltering:
-    """Filtering and fallback behavior."""
-
-    def test_no_extra_fields_filtered_out(self) -> None:
-        """@no_extra_fields produces no output."""
+    def test_no_extra_fields_described(self) -> None:
         constraint = NoExtraFieldsConstraint._create_internal("@no_extra_fields")
         result = describe_model_constraints((constraint,))
 
-        assert result == []
-
-    def test_unknown_constraint_uses_name_fallback(self) -> None:
-        """Unrecognized constraint type falls back to constraint.name."""
-
-        class FutureConstraint(ModelConstraint):
-            pass
-
-        constraint = FutureConstraint("@future_thing")
-        result = describe_model_constraints((constraint,))
-
-        assert result == ["`@future_thing`"]
+        assert result == ["No fields other than those listed may be present"]
 
 
 class TestLiteralAlternativesProse:

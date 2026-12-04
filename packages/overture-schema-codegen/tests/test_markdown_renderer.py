@@ -538,8 +538,8 @@ class TestRenderFeatureConstraints:
 
         assert "## Constraints" not in result
 
-    def test_no_constraints_section_with_only_no_extra_fields(self) -> None:
-        """Model with only @no_extra_fields omits Constraints section."""
+    def test_constraints_section_with_only_no_extra_fields(self) -> None:
+        """Model with only @no_extra_fields lists it under Constraints."""
 
         @no_extra_fields
         class Strict(BaseModel):
@@ -550,7 +550,10 @@ class TestRenderFeatureConstraints:
         spec = extract_model(Strict)
         result = render_model(spec)
 
-        assert "## Constraints" not in result
+        assert (
+            "## Constraints\n\n- No fields other than those listed may be present\n"
+            in result
+        )
 
 
 class TestRenderFeatureConstraintNotes:
