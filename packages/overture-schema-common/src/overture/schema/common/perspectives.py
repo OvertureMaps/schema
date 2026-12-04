@@ -2,7 +2,7 @@
 Political perspectives.
 """
 
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated
 
 from pydantic import BaseModel, Field
@@ -12,7 +12,7 @@ from overture.schema.system.model_constraint import no_extra_fields
 from overture.schema.system.string import CountryCodeAlpha2
 
 
-class PerspectiveMode(str, Enum):
+class PerspectiveMode(StrEnum):
     """Perspective mode for disputed names."""
 
     ACCEPTED_BY = "accepted_by"

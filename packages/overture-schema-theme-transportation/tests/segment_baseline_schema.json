@@ -1813,7 +1813,7 @@
           ]
         }
       ],
-      "description": "Scopes for AccessRule: Scope.HEADING, Scope.TEMPORAL, Scope.TRAVEL MODE, Scope.PURPOSE OF USE, Scope.RECOGNIZED STATUS and Scope.VEHICLE",
+      "description": "Scopes for AccessRule: heading, temporal, travel mode, purpose of use, recognized status and vehicle",
       "properties": {
         "during": {
           "description": "The recurring time span, in the OpenStreetMap opening hours format, that the containing AccessRule applies to. For the OSM opening hours specification, see https://wiki.openstreetmap.org/wiki/Key:opening_hours/specification.",
@@ -1971,7 +1971,7 @@
           ]
         }
       ],
-      "description": "Scopes for ProhibitedTransitionRule: Scope.HEADING, Scope.TEMPORAL, Scope.TRAVEL MODE, Scope.PURPOSE OF USE, Scope.RECOGNIZED STATUS and Scope.VEHICLE",
+      "description": "Scopes for ProhibitedTransitionRule: heading, temporal, travel mode, purpose of use, recognized status and vehicle",
       "properties": {
         "during": {
           "description": "The recurring time span, in the OpenStreetMap opening hours format, that the containing ProhibitedTransitionRule applies to. For the OSM opening hours specification, see https://wiki.openstreetmap.org/wiki/Key:opening_hours/specification.",
@@ -2129,7 +2129,7 @@
           ]
         }
       ],
-      "description": "Scopes for SpeedLimitRule: Scope.HEADING, Scope.TEMPORAL, Scope.TRAVEL MODE, Scope.PURPOSE OF USE, Scope.RECOGNIZED STATUS and Scope.VEHICLE",
+      "description": "Scopes for SpeedLimitRule: heading, temporal, travel mode, purpose of use, recognized status and vehicle",
       "properties": {
         "during": {
           "description": "The recurring time span, in the OpenStreetMap opening hours format, that the containing SpeedLimitRule applies to. For the OSM opening hours specification, see https://wiki.openstreetmap.org/wiki/Key:opening_hours/specification.",

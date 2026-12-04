@@ -2,7 +2,7 @@
 JSON Schemas of Overture-based Pydantic models.
 """
 
-from enum import Enum
+from enum import StrEnum
 from types import UnionType
 from typing import Annotated, Any, Union, cast, get_args, get_origin
 
@@ -181,7 +181,7 @@ def json_schema(thing: TypeForm[BaseModel]) -> JsonSchemaValue:
     return schema
 
 
-class _Kind(str, Enum):
+class _Kind(StrEnum):
     BASE_MODEL = "base_model"
     UNION = "union"
 

@@ -1,5 +1,5 @@
 import textwrap
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Any, NewType
 
 from pydantic import BaseModel, Field
@@ -60,7 +60,7 @@ class SourcedFromOpenStreetMap(BaseModel):
     wikidata: WikidataId | None = None
 
 
-class SurfaceMaterial(str, Enum):
+class SurfaceMaterial(StrEnum):
     """Material that makes up the surface of `Infrastructure` and `Land` features."""
 
     ASPHALT = "asphalt"

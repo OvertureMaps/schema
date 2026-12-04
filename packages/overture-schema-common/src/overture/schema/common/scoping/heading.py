@@ -2,10 +2,10 @@
 Types supporting the heading scope.
 """
 
-from enum import Enum
+from enum import StrEnum
 
 
-class Heading(str, Enum):
+class Heading(StrEnum):
     """
     Travel direction along an oriented path: forward or backward.
     """

@@ -3,7 +3,7 @@ The `Building` feature type model and supporting types.
 """
 
 import textwrap
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field
@@ -19,7 +19,7 @@ from overture.schema.system.geometric import (
 )
 
 
-class BuildingSubtype(str, Enum):
+class BuildingSubtype(StrEnum):
     """
     Broadest classification of the type and purpose of a building.
 
@@ -41,7 +41,7 @@ class BuildingSubtype(str, Enum):
     TRANSPORTATION = "transportation"
 
 
-class BuildingClass(str, Enum):
+class BuildingClass(StrEnum):
     """
     Further classification of the type and purpose of a building.
 

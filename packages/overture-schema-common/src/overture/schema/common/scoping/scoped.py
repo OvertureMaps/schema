@@ -4,7 +4,7 @@ from collections.abc import (
     Callable,
     Iterable,
 )
-from enum import Enum
+from enum import StrEnum
 from typing import (
     Annotated,
     Any,
@@ -36,7 +36,7 @@ from .travel_mode import TravelMode
 from .vehicle import VehicleSelector
 
 
-class Scope(str, Enum):
+class Scope(StrEnum):
     """A scope type supported by the `scoped` decorator."""
 
     GEOMETRIC_POSITION = "geometric_position"

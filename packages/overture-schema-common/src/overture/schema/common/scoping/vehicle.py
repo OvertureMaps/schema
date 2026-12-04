@@ -2,7 +2,7 @@
 Types supporting the vehicle scope.
 """
 
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
@@ -12,7 +12,7 @@ from overture.schema.system.model_constraint import no_extra_fields
 from overture.schema.system.numeric import float64
 
 
-class VehicleDimension(str, Enum):
+class VehicleDimension(StrEnum):
     """
     Dimension of a vehicle, such as length, weight, or number of axles, that can be constrained in a
     `VehicleParameter`.
@@ -27,7 +27,7 @@ class VehicleDimension(str, Enum):
     WIDTH = "width"
 
 
-class VehicleRelation(str, Enum):
+class VehicleRelation(StrEnum):
     """Relational operator, such as less than or equal to."""
 
     GREATER_THAN = "greater_than"

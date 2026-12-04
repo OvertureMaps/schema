@@ -3,7 +3,7 @@ The `Place` feature type model and supporting types.
 """
 
 import textwrap
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl
@@ -35,7 +35,7 @@ from overture.schema.system.string import (
 )
 
 
-class OperatingStatus(str, Enum):
+class OperatingStatus(StrEnum):
     """
     General indication of whether a place is: in continued operation, in a temporary operating
     hiatus, or closed permanently.

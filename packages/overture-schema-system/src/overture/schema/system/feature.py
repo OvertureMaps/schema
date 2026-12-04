@@ -3,7 +3,7 @@ Geospatial feature model with GeoJSON-compatible JSON Schema.
 """
 
 import inspect
-from enum import Enum
+from enum import StrEnum
 from functools import reduce
 from typing import Any, Self
 
@@ -613,7 +613,7 @@ class Feature(BaseModel):
         return json_schema
 
 
-class _FieldLevel(str, Enum):
+class _FieldLevel(StrEnum):
     UNKNOWN = "unknown"
     MIXED = "mixed"
     PROPERTIES_OBJECT = "properties"

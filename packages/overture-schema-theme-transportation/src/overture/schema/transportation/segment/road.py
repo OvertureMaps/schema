@@ -1,7 +1,7 @@
 """Road segment and its supporting types."""
 
 import textwrap
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Literal, NewType
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -125,7 +125,7 @@ RoadFlags = NewType(
 )
 
 
-class RoadSurface(str, Enum):
+class RoadSurface(StrEnum):
     """Physical surface of the road."""
 
     UNKNOWN = "unknown"
@@ -165,7 +165,7 @@ RoadSurfaces = NewType(
 )
 
 
-class DestinationLabelType(str, Enum):
+class DestinationLabelType(StrEnum):
     """
     Indicates what special symbol/icon is present on a signpost, visible as road marking or
     similar.

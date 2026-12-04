@@ -51,11 +51,13 @@ ignore = [
     "E501",  # line too long
     "B008",  # do not perform function calls in argument defaults
     "C901",  # too complex
-    # (str, Enum) -> StrEnum changes str() of a member from `Class.MEMBER`
-    # to its value: a behavior change, not a syntax upgrade.
-    "UP042",
 ]
-per-file-ignores = {"__init__.py" = ["F401"]}
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+# Tests declare `(str, Enum)` classes to exercise third-party enums, which
+# the system package must handle as well as the schema's own `StrEnum`s.
+"tests/*.py" = ["UP042"]
 
 [project.entry-points."overture.tag_providers"]
 feature = "overture.schema.system.discovery.tag_providers:feature_provider"

@@ -2,10 +2,10 @@
 Types supporting the recognized status scope.
 """
 
-from enum import Enum
+from enum import StrEnum
 
 
-class RecognizedStatus(str, Enum):
+class RecognizedStatus(StrEnum):
     """
     Status of the person or entity travelling as recognized by authorities controlling the particular
     location.
