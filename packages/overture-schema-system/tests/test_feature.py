@@ -19,7 +19,8 @@ from pydantic.json_schema import JsonSchemaValue, JsonValue
 from typing_extensions import TypeForm
 from util import assert_subset
 
-from overture.schema.system.feature import Feature, _FieldLevel, _maybe_refactor_schema
+from overture.schema.system import Feature
+from overture.schema.system.feature import _FieldLevel, _maybe_refactor_schema
 from overture.schema.system.geometric import (
     BBox,
     Geometry,
