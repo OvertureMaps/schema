@@ -33,8 +33,11 @@ class ModelConstraint:
 
     Model constraints have two advantages over Pydantic model validators (`@model_validator`).
     First, the model constraints defined in this package work across the Overture schema system's
-    code generation targets. This means that they validate the same data the same way in generated
-    Java code as they do in Pydantic. Second, model constraints have integrated JSON Schema hooks
+    code generation targets. This means that generated validation code, such as the PySpark
+    checks, validates the same data the same way Pydantic does. The targets render only the
+    constraints defined in this package: a subclass defined elsewhere still validates in Pydantic
+    and still contributes its JSON Schema, but code generation rejects it. Second, model
+    constraints have integrated JSON Schema hooks
     to allow them to describe how the constraint should be applied at the JSON Schema level. The
     model constraints defined in this package all provide applicable JSON Schema enhancements.
 
