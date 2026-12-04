@@ -303,9 +303,9 @@ made required.
 
 The following example makes all the scopes required:
 
->>> from enum import Enum
+>>> from enum import StrEnum
 ...
->>> class SignalType(str, Enum):
+>>> class SignalType(StrEnum):
 ...    STOP_SIGN = 'stop_sign'
 ...
 >>> @scoped(required=(Scope.GEOMETRIC_POSITION, Scope.HEADING))

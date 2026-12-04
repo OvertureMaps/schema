@@ -252,7 +252,7 @@ Copy what you need for most models:
 ```python
 # Basic Python types
 from typing import Annotated, Literal
-from enum import Enum
+from enum import StrEnum
 
 # Pydantic essentials
 from pydantic import BaseModel, Field
@@ -710,10 +710,10 @@ For example, instead of allowing any string for a "status" field (which could le
 Enums define a fixed set of allowed values:
 
 ```python
-from enum import Enum
+from enum import StrEnum
 
 
-class BuildingClass(str, Enum):
+class BuildingClass(StrEnum):
     """Further delineation of the building's built purpose."""
 
     RESIDENTIAL = "residential"
@@ -758,11 +758,11 @@ class ConnectionState(str, DocumentedEnum):
     )
 ```
 
-Use `DocumentedEnum` over plain `str, Enum` when the enum members' semantics aren't obvious from their names and downstream tools (code generators, documentation renderers) need access to member-level descriptions. Use plain `str, Enum` for self-explanatory values.
+Use `DocumentedEnum` over a plain `StrEnum` when the enum members' semantics aren't obvious from their names and downstream tools (code generators, documentation renderers) need access to member-level descriptions. Use a plain `StrEnum` for self-explanatory values.
 
-##### Why str, Enum?
+##### Why StrEnum?
 
-Inheriting from `str, Enum` makes enum values work as both enums and strings, which is useful for JSON serialization and compatibility.
+A `StrEnum` member is also a `str`: it serializes to JSON as its value, compares equal to it, and gives it from `str()` and f-strings (`residential`, not `BuildingClass.RESIDENTIAL`).
 
 ---
 
@@ -1309,7 +1309,7 @@ whose type uses it, and moves up to `_common.py` when a second type needs it.
 
 ```python
 # Standard library imports first
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Literal, NewType
 
 # Third-party imports
@@ -1462,7 +1462,7 @@ JSON Schema containers become **mixin classes** in Pydantic that you inherit fro
 | `minLength: 1` | `Field(min_length=1)` | Field constraints |
 | `minimum: 0, maximum: 100` | `Field(ge=0, le=100)` | Numeric ranges |
 | `uniqueItems: true` | `UniqueItemsConstraint()` | Custom constraint |
-| `enum: [a, b, c]` | `class E(str, Enum): A="a"` | Enum class |
+| `enum: [a, b, c]` | `class E(StrEnum): A="a"` | Enum class |
 | `type: ["string", "null"]` | `str \| None = None` | Optional types |
 | `if/then` conditional | Custom validation constraints | Model constraints |
 
@@ -1579,10 +1579,10 @@ class MyFeature(OvertureFeature[Literal["my_theme"], Literal["my_type"]]):
 ##### Enum Template
 
 ```python
-from enum import Enum
+from enum import StrEnum
 
 
-class MyEnum(str, Enum):
+class MyEnum(StrEnum):
     """Description of what this enum represents."""
 
     VALUE_ONE = "value_one"
@@ -1694,7 +1694,7 @@ class Building(OvertureFeature[Literal["buildings"], Literal["building"]]):
 
 
 # Enum
-class Status(str, Enum):
+class Status(StrEnum):
     ACTIVE = "active"
     INACTIVE = "inactive"
 ```
@@ -1713,7 +1713,7 @@ class Status(str, Enum):
 ```python
 # Essential imports for most models
 from typing import Annotated, Literal
-from enum import Enum
+from enum import StrEnum
 from pydantic import Field
 from overture.schema.common import OvertureFeature
 from overture.schema.system.field_constraint import UniqueItemsConstraint
