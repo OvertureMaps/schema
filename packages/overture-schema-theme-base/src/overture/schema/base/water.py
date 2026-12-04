@@ -1,7 +1,7 @@
 """Water feature models for Overture Maps base theme."""
 
 import textwrap
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field
@@ -19,7 +19,7 @@ from overture.schema.system.geometric import (
 )
 
 
-class WaterSubtype(str, Enum):
+class WaterSubtype(StrEnum):
     """
     The broad classification of water body such as river, ocean or lake.
 
@@ -40,7 +40,7 @@ class WaterSubtype(str, Enum):
     WATER = "water"
 
 
-class WaterClass(str, Enum):
+class WaterClass(StrEnum):
     """
     Further description of the type of water body.
 

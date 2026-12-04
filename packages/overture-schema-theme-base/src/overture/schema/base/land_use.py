@@ -3,7 +3,7 @@ The `LandUse` feature type model and supporting types.
 """
 
 import textwrap
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field
@@ -23,7 +23,7 @@ from overture.schema.system.geometric import (
 from ._common import SurfaceMaterial
 
 
-class LandUseSubtype(str, Enum):
+class LandUseSubtype(StrEnum):
     """
     Broadest classification of the land use.
 
@@ -56,7 +56,7 @@ class LandUseSubtype(str, Enum):
     WINTER_SPORTS = "winter_sports"
 
 
-class LandUseClass(str, Enum):
+class LandUseClass(StrEnum):
     """
     Further classification of the land use.
 

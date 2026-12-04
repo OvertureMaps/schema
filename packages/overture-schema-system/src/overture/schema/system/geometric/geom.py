@@ -32,7 +32,7 @@ Validation failed
 """
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from pydantic import (
@@ -47,7 +47,7 @@ from shapely.geometry import mapping, shape
 from shapely.geometry.base import BaseGeometry
 
 
-class GeometryType(str, Enum):
+class GeometryType(StrEnum):
     """
     Vector geometry type.
     """

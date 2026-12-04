@@ -3,7 +3,7 @@ The `Infrastructure` feature type model and supporting types.
 """
 
 import textwrap
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field
@@ -23,7 +23,7 @@ from overture.schema.system.geometric import (
 from ._common import SurfaceMaterial
 
 
-class InfrastructureSubtype(str, Enum):
+class InfrastructureSubtype(StrEnum):
     """
     Broadest classification of the type of infrastructure.
 
@@ -50,7 +50,7 @@ class InfrastructureSubtype(str, Enum):
     WATER = "water"
 
 
-class InfrastructureClass(str, Enum):
+class InfrastructureClass(StrEnum):
     """
     Further classification of the type of infrastructure.
 

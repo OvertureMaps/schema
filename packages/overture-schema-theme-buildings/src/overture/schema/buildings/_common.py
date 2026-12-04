@@ -1,5 +1,5 @@
 import textwrap
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated
 
 from pydantic import BaseModel, Field
@@ -9,7 +9,7 @@ from overture.schema.system.numeric import float64, int32
 from overture.schema.system.string import HexColor
 
 
-class FacadeMaterial(str, Enum):
+class FacadeMaterial(StrEnum):
     """The outer surface material of building facade."""
 
     BRICK = "brick"
@@ -25,7 +25,7 @@ class FacadeMaterial(str, Enum):
     WOOD = "wood"
 
 
-class RoofMaterial(str, Enum):
+class RoofMaterial(StrEnum):
     """The outermost material of the roof."""
 
     CONCRETE = "concrete"
@@ -44,7 +44,7 @@ class RoofMaterial(str, Enum):
     WOOD = "wood"
 
 
-class RoofShape(str, Enum):
+class RoofShape(StrEnum):
     """The shape of the roof."""
 
     DOME = "dome"

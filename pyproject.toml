@@ -25,9 +25,6 @@ ignore = [
     "E501", # line too long
     "B008", # do not perform function calls in argument defaults
     "C901", # too complex
-    # (str, Enum) -> StrEnum changes str() of a member from `Class.MEMBER`
-    # to its value: a behavior change, not a syntax upgrade.
-    "UP042",
 ]
 select = [
     "E",   # pycodestyle errors
@@ -42,7 +39,9 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/*.py" = ["ANN401"]
+# Tests declare `(str, Enum)` classes to exercise third-party enums, which
+# codegen must handle as well as the schema's own `StrEnum`s.
+"**/tests/*.py" = ["ANN401", "UP042"]
 ".github/scripts/test_*.py" = ["ANN401"]
 "__init__.py" = ["F401"]
 

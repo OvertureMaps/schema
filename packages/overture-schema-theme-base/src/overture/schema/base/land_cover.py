@@ -2,7 +2,7 @@
 The `LandCover` feature type model and supporting types.
 """
 
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field
@@ -18,7 +18,7 @@ from overture.schema.system.geometric import (
 )
 
 
-class LandCoverSubtype(str, Enum):
+class LandCoverSubtype(StrEnum):
     """Primary or dominant material covering the land."""
 
     BARREN = "barren"

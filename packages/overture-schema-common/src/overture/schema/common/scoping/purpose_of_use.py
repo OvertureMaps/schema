@@ -2,10 +2,10 @@
 Types supporting the purpose of use scope.
 """
 
-from enum import Enum
+from enum import StrEnum
 
 
-class PurposeOfUse(str, Enum):
+class PurposeOfUse(StrEnum):
     """
     Reason why a person or entity travelling on the transportation network is using a particular
     location.
