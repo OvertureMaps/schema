@@ -2213,7 +2213,7 @@
     },
     "overture__schema__transportation__segment__road__DestinationRule__When": {
       "additionalProperties": false,
-      "description": "Scope for DestinationRule: ",
+      "description": "Scope for DestinationRule: heading",
       "properties": {
         "heading": {
           "$ref": "#/$defs/Heading",

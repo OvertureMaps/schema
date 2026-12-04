@@ -311,6 +311,37 @@ class TestScoped:
         assert side_field_info.annotation is Side
 
 
+class TestWhenDescription:
+    @pytest.mark.parametrize(
+        ("scopes", "expected"),
+        [
+            ((Scope.HEADING,), "Scope for Rule: heading"),
+            ((Scope.TRAVEL_MODE,), "Scope for Rule: travel mode"),
+            (
+                (Scope.HEADING, Scope.TRAVEL_MODE),
+                "Scopes for Rule: heading and travel mode",
+            ),
+            (
+                (Scope.HEADING, Scope.TEMPORAL, Scope.TRAVEL_MODE),
+                "Scopes for Rule: heading, temporal and travel mode",
+            ),
+            (
+                (Scope.GEOMETRIC_RANGE, Scope.SIDE, Scope.VEHICLE),
+                "Additional scope for Rule: vehicle",
+            ),
+        ],
+    )
+    def test_describes_when_scopes(
+        self, scopes: tuple[Scope, ...], expected: str
+    ) -> None:
+        @scoped(*scopes)
+        class Rule(BaseModel):
+            pass
+
+        assert Rule.model_fields["when"].description == expected
+        assert Rule.When.__doc__ == expected  # type: ignore[attr-defined]
+
+
 class TestScopedOverDeprecated:
     """`@scoped` returns a new subclass; applied over `@deprecated`, that class declares it."""
 

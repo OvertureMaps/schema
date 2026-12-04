@@ -464,12 +464,9 @@ def _describe_when(
     description = "Additional scope" if has_top_level_scopes else "Scope"
     if len(when_scopes) > 1:
         description += "s"
-    description = f"{description} for {parent}: "
-    friendly_names = [str(s).replace("_", " ") for s in when_scopes]
-    description += ", ".join(friendly_names[:-1])
-    if len(when_scopes) > 1:
-        description += f" and {friendly_names[-1]}"
-    return description
+    *leading, last = [s.value.replace("_", " ") for s in when_scopes]
+    names = f"{', '.join(leading)} and {last}" if leading else last
+    return f"{description} for {parent}: {names}"
 
 
 def _make_when_class(
