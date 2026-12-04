@@ -418,18 +418,38 @@ class _ThirdPartyHook:
         return handler(source)
 
 
+class _ThirdPartyClassHook:
+    """Used as metadata uninstantiated; Pydantic calls the classmethod hook."""
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: Any, handler: Any) -> Any:
+        return handler(source)
+
+
 class TestUnknownConstraint:
     def test_documentation_only_metadata_is_skipped(self) -> None:
         # Pydantic ignores it, so there is no check to generate or lose.
         assert dispatch_constraint(_DocumentationOnly()) is None
 
     @pytest.mark.parametrize(
-        "constraint",
-        [_ThirdPartyFieldConstraint(), _ThirdPartyHook(), Predicate(str.isupper)],
-        ids=["field-constraint", "core-schema-hook", "annotated-types"],
+        ("constraint", "named_class"),
+        [
+            (_ThirdPartyFieldConstraint(), _ThirdPartyFieldConstraint),
+            (_ThirdPartyHook(), _ThirdPartyHook),
+            (_ThirdPartyClassHook, _ThirdPartyClassHook),
+            (Predicate(str.isupper), Predicate),
+        ],
+        ids=[
+            "field-constraint",
+            "core-schema-hook",
+            "class-valued-hook",
+            "annotated-types",
+        ],
     )
-    def test_validating_metadata_raises_naming_it(self, constraint: object) -> None:
-        name = f"{type(constraint).__module__}.{type(constraint).__qualname__}"
+    def test_validating_metadata_raises_naming_it(
+        self, constraint: object, named_class: type
+    ) -> None:
+        name = f"{named_class.__module__}.{named_class.__qualname__}"
         with pytest.raises(UnsupportedConstraintError, match=re.escape(name)):
             dispatch_constraint(constraint)
 

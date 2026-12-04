@@ -394,7 +394,7 @@ class UnsupportedConstraintError(TypeError):
     """
 
     def __init__(self, constraint: object, kind: str) -> None:
-        cls = type(constraint)
+        cls = constraint if isinstance(constraint, type) else type(constraint)
         super().__init__(
             f"{cls.__module__}.{cls.__qualname__} is a {kind} the PySpark target "
             "has no expression for: it renders only the constraints "
@@ -410,7 +410,7 @@ def _validates(metadata: object) -> bool:
     """
     return isinstance(
         metadata, (FieldConstraint, BaseMetadata, GroupedMetadata, PydanticMetadata)
-    ) or hasattr(type(metadata), "__get_pydantic_core_schema__")
+    ) or hasattr(metadata, "__get_pydantic_core_schema__")
 
 
 def dispatch_constraint(
