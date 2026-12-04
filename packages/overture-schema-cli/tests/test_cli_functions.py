@@ -449,7 +449,7 @@ class TestFeatureTypeUnionMarker:
     def _unwrapped_feature_union(cls) -> Any:  # noqa: ANN401
         """Return the feature union without its marker validator."""
         inner, field_info, _ = get_args(cls._feature_union())
-        return Annotated[inner, field_info]  # type: ignore[valid-type]
+        return Annotated[inner, field_info]
 
     def test_tagged_union_title_is_built_from_member_validators(self) -> None:
         """Without the wrapper, the feature union and `Segment` share a title."""
