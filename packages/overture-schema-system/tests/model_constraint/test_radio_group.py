@@ -81,7 +81,7 @@ def test_error_invalid_model_instance(constraint: RadioGroupConstraint) -> None:
 
     with pytest.raises(
         ValueError,
-        match=r"exactly one field from the `bool` field group \[[\w, ]+\] must be True, but",
+        match=r"Exactly one of `\w+`(, `\w+`)+ must be `true`, but",
     ):
         constraint.validate_instance(model_instance)
 

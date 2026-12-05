@@ -9,7 +9,11 @@ from typing_extensions import override
 
 from .._json_schema import get_static_json_schema_extra, put_any_of, required_non_null
 from ..create_model import ModelT
-from .model_constraint import OptionalFieldGroupConstraint, apply_alias
+from .model_constraint import (
+    OptionalFieldGroupConstraint,
+    apply_alias,
+    quote_field_names,
+)
 
 
 def require_any_of(*field_names: str) -> Callable[[type[ModelT]], type[ModelT]]:
@@ -52,15 +56,13 @@ def require_any_of(*field_names: str) -> Callable[[type[ModelT]], type[ModelT]]:
     >>> try:
     ...     MyModel()
     ... except ValidationError as e:
-    ...    assert "at least one of these fields must be set to a value other than None, but none are: foo, bar" \
-               in str(e)
+    ...    assert "At least one of `foo`, `bar` must be set, but none is" in str(e)
     ...    print("Validation failed (no fields set)")
     Validation failed (no fields set)
     >>> try:
     ...     MyModel(foo=None, bar=None)
     ... except ValidationError as e:
-    ...    assert "at least one of these fields must be set to a value other than None, but none are: foo, bar" \
-               in str(e)
+    ...    assert "At least one of `foo`, `bar` must be set, but none is" in str(e)
     ...    print("Validation failed (all fields None)")
     Validation failed (all fields None)
     """
@@ -104,9 +106,11 @@ class RequireAnyOfConstraint(OptionalFieldGroupConstraint):
         if not any(
             self._field_has_non_none_value(model_instance, f) for f in self.field_names
         ):
-            raise ValueError(
-                f"at least one of these fields must be set to a value other than None, but none are: {', '.join(self.field_names)} (`{self.name}`)"
-            )
+            raise self._violation("none is")
+
+    @override
+    def describe(self) -> str:
+        return f"At least one of {quote_field_names(self.field_names)} must be set"
 
     @override
     def edit_config(self, model_class: type[BaseModel], config: ConfigDict) -> None:

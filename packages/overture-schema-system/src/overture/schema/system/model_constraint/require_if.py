@@ -14,6 +14,8 @@ from .model_constraint import (
     Condition,
     OptionalFieldGroupConstraint,
     apply_alias,
+    pluralize,
+    quote_field_names,
 )
 
 
@@ -62,7 +64,8 @@ def require_if(
     ...     MyModel(foo='special value')
     ... except ValidationError as e:
     ...     assert (
-    ...         'at least one field is not set to a value other than None: bar, baz'
+    ...         '`bar`, `baz` are required when `foo` = `special value`, '
+    ...         'but `bar`, `baz` are not set'
     ...     ) in str(e)
     ...     print('Validation failed')
     Validation failed
@@ -71,7 +74,8 @@ def require_if(
     ...     MyModel(foo='special value', bar=None, baz=None)
     ... except ValidationError as e:
     ...     assert (
-    ...         'at least one field is not set to a value other than None: bar, baz'
+    ...         '`bar`, `baz` are required when `foo` = `special value`, '
+    ...         'but `bar`, `baz` are not set'
     ...     ) in str(e)
     ...     print('Validation failed')
     Validation failed
@@ -141,10 +145,16 @@ class RequireIfConstraint(OptionalFieldGroupConstraint):
         ]
 
         if missing_fields:
-            raise ValueError(
-                f"at least one field is not set to a value other than None: {', '.join(missing_fields)} - "
-                f"these field(s) are required because {self.__condition} is true (`{self.name}`)"
+            raise self._violation(
+                f"{quote_field_names(missing_fields)} {pluralize(len(missing_fields), 'is', 'are')} not set"
             )
+
+    @override
+    def describe(self) -> str:
+        return (
+            f"{quote_field_names(self.field_names)} {pluralize(len(self.field_names), 'is', 'are')} "
+            f"required when {self.__condition.describe()}"
+        )
 
     @override
     def edit_config(self, model_class: type[BaseModel], config: ConfigDict) -> None:

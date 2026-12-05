@@ -128,13 +128,13 @@ MyModel(foo=None, bar='hello')
 >>> try:
 ...     MyModel()
 ... except ValidationError as e:
-...    assert "at least one of these fields must be set to a value other than None, but none are: foo, bar" in str(e)
+...    assert "At least one of `foo`, `bar` must be set, but none is" in str(e)
 ...    print("Validation failed (no fields set)")
 Validation failed (no fields set)
 >>> try:
 ...     MyModel(foo=None, bar=None)
 ... except ValidationError as e:
-...    assert "at least one of these fields must be set to a value other than None, but none are: foo, bar" in str(e)
+...    assert "At least one of `foo`, `bar` must be set, but none is" in str(e)
 ...    print("Validation failed (all fields None)")
 Validation failed (all fields None)
 

@@ -65,6 +65,10 @@ class NoExtraFieldsConstraint(ModelConstraint):
         return instance
 
     @override
+    def describe(self) -> str:
+        return "No fields other than those listed may be present"
+
+    @override
     def validate_class(self, model_class: type[BaseModel]) -> None:
         super().validate_class(model_class)
 
