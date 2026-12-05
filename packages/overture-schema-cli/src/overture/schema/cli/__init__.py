@@ -16,6 +16,9 @@ from .types import (
 )
 
 __all__ = [
+    "ErrorLocation",
+    "UnionType",
+    "ValidationErrorDict",
     "cli",
     "create_union_type_from_models",
     "handle_generic_error",
@@ -23,7 +26,4 @@ __all__ = [
     "load_input",
     "perform_validation",
     "resolve_types",
-    "ErrorLocation",
-    "UnionType",
-    "ValidationErrorDict",
 ]

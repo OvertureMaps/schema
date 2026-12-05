@@ -64,12 +64,12 @@ def assert_subset(
 def _type_mismatch(a: object, b: object) -> str | None:
     if type(a) is type(b):
         return None
-    return f"type mismatch: {type(a).__name__} vs. {type(b).__name__} (values {repr(a)} vs. {repr(b)})"
+    return f"type mismatch: {type(a).__name__} vs. {type(b).__name__} (values {a!r} vs. {b!r})"
 
 
 def _value_mismatch(a: object, b: object) -> str:
     assert a != b
-    return f"value mismatch: {repr(a)} vs. {repr(b)}"
+    return f"value mismatch: {a!r} vs. {b!r}"
 
 
 def _array_conflicts(

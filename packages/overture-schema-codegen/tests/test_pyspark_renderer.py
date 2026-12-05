@@ -3,7 +3,7 @@
 import ast
 import re
 from enum import Enum
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal, Self, Union
 
 import pytest
 from annotated_types import Ge, MinLen
@@ -867,7 +867,7 @@ class PlaceSubtype(str):
     COUNTRY = "country"
     REGION = "region"
 
-    def __new__(cls, value: str) -> "PlaceSubtype":
+    def __new__(cls, value: str) -> Self:
         return str.__new__(cls, value)
 
 

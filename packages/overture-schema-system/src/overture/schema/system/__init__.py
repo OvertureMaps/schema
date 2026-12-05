@@ -167,9 +167,9 @@ from .feature import Feature
 from .plain_value import plain_value
 
 __all__ = [
+    "Feature",
     "create_model",
     "doc",
-    "Feature",
     "feature",
     "field_constraint",
     "geometric",

@@ -628,7 +628,11 @@ def _as_direct_path(path: FieldPath | str) -> Direct:
     """
     coerced = coerce(path)
     if not isinstance(coerced, Direct):
-        raise ValueError(f"struct-only path expected, got {coerced!r} for {path!r}")
+        # TRY004: a path of the wrong kind is a bad value, not a bad type;
+        # callers and tests catch `ValueError`.
+        raise ValueError(  # noqa: TRY004
+            f"struct-only path expected, got {coerced!r} for {path!r}"
+        )
     return coerced
 
 

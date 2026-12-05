@@ -76,7 +76,7 @@ class RadioGroupConstraint(FieldGroupConstraint):
     Class implementing the `radio_group` decorator, which can also be used standalone.
     """
 
-    def __init__(self, *field_names: str):
+    def __init__(self, *field_names: str) -> None:
         super().__init__(None, RadioGroupConstraint.__validate_field_names(field_names))
 
     @classmethod

@@ -28,7 +28,6 @@ class _BlockedFinder:
     ) -> None:
         if fullname == self.name or fullname.startswith(f"{self.name}."):
             raise ModuleNotFoundError(f"No module named {fullname!r}", name=fullname)
-        return None
 
 
 def _unload(monkeypatch: pytest.MonkeyPatch, *roots: str) -> None:

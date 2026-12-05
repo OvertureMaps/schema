@@ -33,31 +33,5 @@ dev = [
 [tool.uv.build-backend]
 module-name = "overture.schema.system"
 
-[tool.ruff]
-target-version = "py311"
-line-length = 88
-
-[tool.ruff.lint]
-select = [
-    "E",  # pycodestyle errors
-    "W",  # pycodestyle warnings
-    "F",  # pyflakes
-    "I",  # isort
-    "B",  # flake8-bugbear
-    "C4", # flake8-comprehensions
-    "UP", # pyupgrade
-]
-ignore = [
-    "E501",  # line too long
-    "B008",  # do not perform function calls in argument defaults
-    "C901",  # too complex
-]
-
-[tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["F401"]
-# Tests declare `(str, Enum)` classes to exercise third-party enums, which
-# the system package must handle as well as the schema's own `StrEnum`s.
-"tests/*.py" = ["UP042"]
-
 [project.entry-points."overture.tag_providers"]
 feature = "overture.schema.system.discovery.tag_providers:feature_provider"

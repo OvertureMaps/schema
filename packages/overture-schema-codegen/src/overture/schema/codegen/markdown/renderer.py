@@ -48,8 +48,8 @@ from .type_format import (
 
 __all__ = [
     "render_enum",
-    "render_model",
     "render_geometry_from_values",
+    "render_model",
     "render_newtype",
     "render_numeric_from_specs",
     "render_pydantic_type",
@@ -665,7 +665,7 @@ _NumericBound = int | float | None
 _FLOAT_PRECISION: dict[int, str] = {32: "~7 decimal digits", 64: "~15 decimal digits"}
 
 
-def _format_bound(value: int | float) -> str:
+def _format_bound(value: float) -> str:
     """Format a numeric bound for display.
 
     Uses `2^63` notation for int64-scale values to avoid unreadable

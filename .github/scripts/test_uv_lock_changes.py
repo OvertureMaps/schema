@@ -5,9 +5,13 @@ The script runs in CI outside any package, so it is loaded by path.
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
+import io
+import json
 import urllib.error
 from collections.abc import Callable
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -137,7 +141,13 @@ class TestReleaseLink:
         )
 
     @pytest.mark.parametrize(
-        "fetch", [lambda url: {}, pypi(["https://example.com/log"])]
+        "fetch",
+        [
+            lambda url: {},
+            lambda url: {"info": None},
+            lambda url: {"info": ["https://example.com/log"]},
+            pypi(["https://example.com/log"]),
+        ],
     )
     def test_malformed_payload_falls_back_to_the_pypi_release_page(
         self, fetch: Fetch
@@ -147,8 +157,41 @@ class TestReleaseLink:
             "https://pypi.org/project/attrs/25.4.0/",
         )
 
-    def test_network_failure_falls_back_to_the_pypi_release_page(self) -> None:
-        assert ulc.release_link("attrs", "25.4.0", no_network) == (
+    @pytest.mark.parametrize(
+        "error",
+        [
+            urllib.error.URLError("offline"),
+            urllib.error.HTTPError("u", 404, "Not Found", Message(), None),
+            TimeoutError("timed out"),
+            http.client.IncompleteRead(b""),
+            json.JSONDecodeError("Expecting value", "", 0),
+        ],
+    )
+    def test_lookup_failure_falls_back_to_the_pypi_release_page(
+        self, error: Exception
+    ) -> None:
+        def fetch(url: str) -> dict[str, Any]:
+            raise error
+
+        assert ulc.release_link("attrs", "25.4.0", fetch) == (
+            "PyPI",
+            "https://pypi.org/project/attrs/25.4.0/",
+        )
+
+    def test_a_bug_in_the_lookup_is_not_swallowed(self) -> None:
+        def fetch(url: str) -> dict[str, Any]:
+            raise RuntimeError("bug")
+
+        with pytest.raises(RuntimeError, match="bug"):
+            ulc.release_link("attrs", "25.4.0", fetch)
+
+    def test_a_body_that_is_not_a_json_object_falls_back(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            ulc.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(b"[1, 2]")
+        )
+        assert ulc.release_link("attrs", "25.4.0") == (
             "PyPI",
             "https://pypi.org/project/attrs/25.4.0/",
         )

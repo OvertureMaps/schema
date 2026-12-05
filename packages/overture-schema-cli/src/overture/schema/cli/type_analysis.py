@@ -390,10 +390,8 @@ def create_structural_tuple(
             return "list_index"
         if isinstance(element, str):
             # Pydantic generates various union marker formats
-            if (
-                element.startswith("tagged-union[")
-                or element.startswith("function-after[")
-                or element.startswith("function-wrap[")
+            if element.startswith(
+                ("tagged-union[", "function-after[", "function-wrap[")
             ):
                 return "union"
             if element in metadata.model_name_to_model:

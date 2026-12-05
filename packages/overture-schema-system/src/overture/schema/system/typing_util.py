@@ -1,7 +1,7 @@
 """Typing utilities for the Overture schema system."""
 
 import types
-from typing import Annotated, Any, Union, get_args, get_origin
+from typing import Annotated, Union, get_args, get_origin
 
 from typing_extensions import TypeForm
 
@@ -36,7 +36,7 @@ def collect_types(tp: TypeForm[object]) -> set[type]:
     """
     result: set[type] = set()
 
-    def _visit(t: Any) -> None:
+    def _visit(t: object) -> None:
         origin = get_origin(t)
         if origin is Annotated:
             _visit(get_args(t)[0])

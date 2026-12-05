@@ -110,7 +110,7 @@ class TestBuildScenarioMap:
 class TestBuildScenarioRows:
     def test_baseline_row_included(self) -> None:
         base = {"id": "original-uuid", "theme": "buildings", "type": "building", "x": 1}
-        rows, scenario_map, skipped = build_scenario_rows(
+        rows, _scenario_map, _skipped = build_scenario_rows(
             base, [], model_name="building"
         )
         assert len(rows) == 1
@@ -133,7 +133,7 @@ class TestBuildScenarioRows:
                 expected_check="check",
             ),
         ]
-        rows, scenario_map, skipped = build_scenario_rows(
+        rows, _scenario_map, skipped = build_scenario_rows(
             base, scenarios, model_name="f"
         )
         assert len(rows) == 1
@@ -151,7 +151,7 @@ class TestBuildScenarioRows:
                 expected_check="required",
             ),
         ]
-        rows, scenario_map, skipped = build_scenario_rows(
+        rows, _scenario_map, _skipped = build_scenario_rows(
             base, scenarios, model_name="f"
         )
         # baseline + valid + invalid
@@ -177,7 +177,7 @@ class TestBuildScenarioRows:
                 expected_check="required",
             ),
         ]
-        rows, scenario_map, skipped = build_scenario_rows(
+        rows, _scenario_map, _skipped = build_scenario_rows(
             base, scenarios, model_name="f"
         )
         assert len(rows) == 3
@@ -222,7 +222,7 @@ class TestBuildScenarioRows:
             expected_field="b",
             expected_check="check",
         )
-        rows, scenario_map, skipped = build_scenario_rows(
+        rows, _scenario_map, _skipped = build_scenario_rows(
             base_row, [s], model_name="test"
         )
         invalid_id = scenario_uuid("test::b:check::invalid")
@@ -240,7 +240,7 @@ class TestBuildScenarioRows:
             expected_field="a",
             expected_check="required",
         )
-        rows, scenario_map, skipped = build_scenario_rows(
+        rows, _scenario_map, skipped = build_scenario_rows(
             base_row, [s], model_name="test"
         )
         assert len(rows) == 3

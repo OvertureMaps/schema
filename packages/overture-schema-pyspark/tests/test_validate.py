@@ -566,7 +566,7 @@ class TestValidateFeature:
 
     @pytest.fixture()
     def _register_nested_type(self) -> Iterator[None]:
-        with register_model(_VF_NESTED_TYPE, _VF_NESTED_SCHEMA, lambda: []):
+        with register_model(_VF_NESTED_TYPE, _VF_NESTED_SCHEMA, list):
             yield
 
     @pytest.fixture()
@@ -686,7 +686,7 @@ class TestValidateFeature:
 
     def test_suppress_check_object(self, vf_df: DataFrame) -> None:
         initial = validate_model(vf_df, _VF_TYPE)
-        target = [c for c in initial.checks if c.name == "required"][0]
+        target = next(c for c in initial.checks if c.name == "required")
         result = validate_model(vf_df, _VF_TYPE, suppress=[target])
         # Column objects can't be compared with ==, so compare by (field, name)
         result_pairs = [(c.field, c.name) for c in result.checks]

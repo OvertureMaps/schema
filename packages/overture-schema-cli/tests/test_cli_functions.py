@@ -117,7 +117,7 @@ class TestLoadInput:
         with open(list_file, "w") as f:
             f.write(yaml.dump([feature1, feature2]))
 
-        data, source_name = load_input(Path(list_file))
+        data, _source_name = load_input(Path(list_file))
 
         assert isinstance(data, list)
         assert len(data) == 2
@@ -442,11 +442,11 @@ class TestFeatureTypeUnionMarker:
     TYPES = ("water", "land", "infrastructure", "segment")
 
     @staticmethod
-    def _feature_union() -> Any:  # noqa: ANN401
+    def _feature_union() -> Any:
         return _discriminated_union((Infrastructure, Land, Water))
 
     @classmethod
-    def _unwrapped_feature_union(cls) -> Any:  # noqa: ANN401
+    def _unwrapped_feature_union(cls) -> Any:
         """Return the feature union without its marker validator."""
         inner, field_info, _ = get_args(cls._feature_union())
         return Annotated[inner, field_info]

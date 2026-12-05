@@ -211,8 +211,10 @@ class TestConsolidation:
         result = describe_model_constraints(constraints)
 
         assert result == [
-            "`admin_level` is required when `subtype` is one of: "
-            "`country`, `dependency`, `macroregion`"
+            (
+                "`admin_level` is required when `subtype` is one of: "
+                "`country`, `dependency`, `macroregion`"
+            )
         ]
 
     def test_no_consolidation_for_different_fields(self) -> None:
@@ -605,7 +607,7 @@ class TestConstraintPatternFlags:
     def test_case_insensitive_pattern_shows_inline_flag(self) -> None:
         # A case-insensitive pattern displayed without its flag misleads the
         # reader into thinking only lowercase matches.
-        c = PatternConstraint(r"^[a-z]+$", "err: {value}", flags=re.I)
+        c = PatternConstraint(r"^[a-z]+$", "err: {value}", flags=re.IGNORECASE)
         assert "pattern: `(?i)^[a-z]+$`" in self._display(c)
 
     def test_unflagged_pattern_omits_inline_flag_group(self) -> None:
@@ -617,5 +619,7 @@ class TestConstraintPatternFlags:
     def test_multiple_flags_render_as_one_group(self) -> None:
         # Display tolerates flags pyspark cannot honor (re.M); doc generation
         # must not crash where check generation would.
-        c = PatternConstraint(r"^[a-z]+$", "err: {value}", flags=re.I | re.M)
+        c = PatternConstraint(
+            r"^[a-z]+$", "err: {value}", flags=re.IGNORECASE | re.MULTILINE
+        )
         assert "pattern: `(?im)^[a-z]+$`" in self._display(c)
