@@ -63,16 +63,20 @@ def test_error_invalid_model_class(count: int, model_class: type[BaseModel]) -> 
         (
             1,
             create_model("Empty"),
-            "`MinFieldsSetConstraint` requires a minimum of 1 field to be set, but model "
-            "`Empty` has only 0 explicit fields and does not retain extra fields "
-            "(config 'extra' is to None)",
+            (
+                "`MinFieldsSetConstraint` requires a minimum of 1 field to be set, but model "
+                "`Empty` has only 0 explicit fields and does not retain extra fields "
+                "(config 'extra' is to None)"
+            ),
         ),
         (
             2,
             create_model("OneField", foo=(int | None, ...)),
-            "`MinFieldsSetConstraint` requires a minimum of 2 fields to be set, but model "
-            "`OneField` has only 1 explicit field and does not retain extra fields "
-            "(config 'extra' is to None)",
+            (
+                "`MinFieldsSetConstraint` requires a minimum of 2 fields to be set, but model "
+                "`OneField` has only 1 explicit field and does not retain extra fields "
+                "(config 'extra' is to None)"
+            ),
         ),
     ],
 )
