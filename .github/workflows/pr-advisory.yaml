@@ -46,7 +46,7 @@ jobs:
             const targetRef = pr.base.ref;
             const headRef   = pr.head.ref;
             // Conventional Commits breaking marker: "type!:" or "type(scope)!:".
-            const hasMajor  = /^[^:\s]*!:/.test(pr.title);
+            const hasMajor  = /^\w+(\([^)]*\))?!:/.test(pr.title);
 
             // Skip vnext→main release PRs — self-referential by design.
             if (headRef === 'vnext') {
