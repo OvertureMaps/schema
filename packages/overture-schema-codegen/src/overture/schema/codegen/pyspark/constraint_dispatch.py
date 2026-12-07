@@ -64,7 +64,6 @@ from ..extraction.type_registry import primitive_spark_category
 from ._primitive_fill import PRIMITIVE_FILL_TABLE
 
 __all__ = [
-    "UnsupportedConstraintError",
     "ExpressionDescriptor",
     "FieldEq",
     "ForbidIf",
@@ -74,6 +73,7 @@ __all__ = [
     "RequireAnyOf",
     "RequireAnyTrue",
     "RequireIf",
+    "UnsupportedConstraintError",
     "dispatch_base_type",
     "dispatch_constraint",
     "dispatch_model_constraint",
