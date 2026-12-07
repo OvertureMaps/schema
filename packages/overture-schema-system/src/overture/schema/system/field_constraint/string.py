@@ -195,7 +195,7 @@ class PatternConstraint(StringConstraint):
         description: str | None = None,
         min_length: int | None = None,
         max_length: int | None = None,
-    ):
+    ) -> None:
         self.pattern = re.compile(pattern, flags)
         self.error_message = error_message
         self.description = description
@@ -212,7 +212,8 @@ class PatternConstraint(StringConstraint):
     def _source(self) -> str:
         return inline_pattern_source(self.pattern)
 
-    def validate(self, value: Any, info: ValidationInfo) -> None:
+    # ANN401: `value` is the raw input, which need not be a string.
+    def validate(self, value: Any, info: ValidationInfo) -> None:  # noqa: ANN401
         """Check `value` against the pattern the way model validation does.
 
         Parameters
@@ -255,7 +256,13 @@ class PatternConstraint(StringConstraint):
         else:
             enforced = core_schema.chain_schema([inner, _pattern_schema(pattern)])
 
-        def restate(value: Any, next_: Any, info: ValidationInfo) -> Any:
+        # ANN401: a wrap validator sees the raw input and returns whatever the
+        # inner schema produced.
+        def restate(
+            value: Any,  # noqa: ANN401
+            next_: core_schema.ValidatorFunctionWrapHandler,
+            info: ValidationInfo,
+        ) -> Any:  # noqa: ANN401
             try:
                 return next_(value)
             except ValidationError as error:

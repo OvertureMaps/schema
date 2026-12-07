@@ -205,7 +205,7 @@ class TestStringConstraints:
             value: Annotated[str, CountryCodeAlpha2Constraint()]
 
         with pytest.raises(ValidationError) as excinfo:
-            Model(value=123)  # type: ignore[arg-type]
+            Model(value=123)
         assert excinfo.value.errors()[0]["type"] == "string_type"
 
     def test_stripped_constraint_rejects_trailing_newline(self) -> None:
@@ -269,9 +269,9 @@ class TestStringConstraints:
         constraint = LanguageTagConstraint()
         info = SimpleNamespace(context=None)
 
-        constraint.validate("en", info)  # type: ignore[arg-type]
+        constraint.validate("en", info)
         with pytest.raises(ValidationError, match="language tag: en\n"):
-            constraint.validate("en\n", info)  # type: ignore[arg-type]
+            constraint.validate("en\n", info)
 
     def test_preserves_earlier_pattern_on_same_field(self) -> None:
         """A pattern declared before the constraint is enforced, not replaced."""
@@ -303,7 +303,7 @@ class TestStringConstraints:
             value: Annotated[str, CountryCodeAlpha2Constraint()]
 
         with pytest.raises(ValidationError) as excinfo:
-            Model(value=b"usa")  # type: ignore[arg-type]
+            Model(value=b"usa")
         assert "country code: usa" in str(excinfo.value)
 
     def test_rejects_flag_without_inline_form(self) -> None:

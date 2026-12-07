@@ -79,7 +79,7 @@ class RequireAnyTrueConstraint(ModelConstraint):
     Class implementing the `require_any_true` decorator, which can also be used standalone.
     """
 
-    def __init__(self, *conditions: Condition):
+    def __init__(self, *conditions: Condition) -> None:
         super().__init__(None)
         self.__set_conditions(conditions)
 
@@ -104,7 +104,7 @@ class RequireAnyTrueConstraint(ModelConstraint):
         invalid_conditions = [c for c in conditions if not isinstance(c, Condition)]
         if invalid_conditions:
             raise TypeError(
-                f"`conditions` must contain only `{Condition.__name__}` values, but {repr(invalid_conditions[0])} has type `{type(invalid_conditions[0]).__name__}` (`{self.name}`)"
+                f"`conditions` must contain only `{Condition.__name__}` values, but {invalid_conditions[0]!r} has type `{type(invalid_conditions[0]).__name__}` (`{self.name}`)"
             )
         self.__conditions = conditions
 

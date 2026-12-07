@@ -33,7 +33,7 @@ Validation failed
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, Self
 
 from pydantic import (
     GetCoreSchemaHandler,
@@ -86,7 +86,7 @@ class GeometryType(StrEnum):
         "A planar surface bounded by one outer ring and zero or more inner rings (holes).",
     )
 
-    def __new__(cls, value: str, geo_json_type: str, doc: str) -> "GeometryType":
+    def __new__(cls, value: str, geo_json_type: str, doc: str) -> Self:
         obj = str.__new__(cls, value)
         obj._value_ = value
         obj._geo_json_type = geo_json_type
@@ -156,7 +156,7 @@ class GeometryTypeConstraint:
                         loc=loc,
                         input=value,
                         ctx={
-                            "error": f"geometry type not allowed: {repr(geom_type)} (allowed values: {repr(self.allowed_types)})"
+                            "error": f"geometry type not allowed: {geom_type!r} (allowed values: {self.allowed_types!r})"
                         },
                     )
                 ],
@@ -263,7 +263,7 @@ class Geometry:
         return hash(self.geom)  # Shapely `BaseGometry` is immutable.
 
     def __repr__(self) -> str:
-        return f"<{repr(self.geom)}>"
+        return f"<{self.geom!r}>"
 
     def __str__(self) -> str:
         return self.wkt
@@ -284,7 +284,7 @@ class Geometry:
             return _GEOMETRY_TYPE_REVERSE_LOOKUP[self.geom.geom_type]
         except KeyError as e:
             raise RuntimeError(
-                f"internal `geom` has unknown type: {repr(self.geom.geom_type)}"
+                f"internal `geom` has unknown type: {self.geom.geom_type!r}"
             ) from e
 
     @property
@@ -303,14 +303,14 @@ class Geometry:
         """Create a Geometry from a dict containing GeoJSON-compatible geometry."""
         if not isinstance(value, dict):
             raise TypeError(
-                f"value must be a dict; but {repr(value)} has type {type(value).__name__}"
+                f"value must be a dict; but {value!r} has type {type(value).__name__}"
             )
 
         type_ = value.get("type")
 
         if type_ not in _GEOMETRY_GEO_JSON_TYPES:
             raise ValueError(
-                f"allowed_types contains invalid value {repr(type_)} (allowed: {_GEOMETRY_GEO_JSON_TYPES})"
+                f"allowed_types contains invalid value {type_!r} (allowed: {_GEOMETRY_GEO_JSON_TYPES})"
             )
 
         return cls(shape(value))
@@ -320,28 +320,28 @@ class Geometry:
         """Create a Geometry from Well-Known Binary (WKB) bytes."""
         if not isinstance(value, bytes):
             raise TypeError(
-                f"value must be bytes; but {repr(value)} has type {type(value).__name__}"
+                f"value must be bytes; but {value!r} has type {type(value).__name__}"
             )
 
         try:
             geom = wkb.loads(value)
             return cls(geom)
         except Exception as e:
-            raise ValueError(f"invalid WKB data: {str(e)}") from e
+            raise ValueError(f"invalid WKB data: {e!s}") from e
 
     @classmethod
     def from_wkt(cls, value: str) -> "Geometry":
         """Create a Geometry from Well-Known Text (WKT) string."""
         if not isinstance(value, str):
             raise TypeError(
-                f"value must be str; but {repr(value)} has type {type(value).__name__}"
+                f"value must be str; but {value!r} has type {type(value).__name__}"
             )
 
         try:
             geom = wkt.loads(value)
             return cls(geom)
         except Exception as e:
-            raise ValueError(f"invalid WKT string: {str(e)}") from e
+            raise ValueError(f"invalid WKT string: {e!s}") from e
 
     @classmethod
     def __get_pydantic_core_schema__(
@@ -380,7 +380,7 @@ class Geometry:
                             type="value_error",
                             loc=loc,
                             input=value,
-                            ctx={"error": f"invalid geometry value: {str(e)}"},
+                            ctx={"error": f"invalid geometry value: {e!s}"},
                         )
                     ],
                 ) from e

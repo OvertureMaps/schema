@@ -15,6 +15,7 @@ from collections.abc import (
     ValuesView,
 )
 from typing import (
+    Self,
     Union,
     cast,
     overload,
@@ -56,7 +57,7 @@ class Key:
     Key('mypkg.mymodule', ...)
     """
 
-    __slots__ = ("name", "_Key__private")
+    __slots__ = ("_Key__private", "name")
 
     name: str
     __private: Hashable | None
@@ -77,7 +78,7 @@ class Key:
         return self.name
 
     def __repr__(self) -> str:
-        return f"Key({repr(self.name)}, ...)"
+        return f"Key({self.name!r}, ...)"
 
     def __setattr__(self, name: str, value: object) -> None:
         raise AttributeError("cannot modify a `Key`")
@@ -128,12 +129,12 @@ class Metadata(MutableMapping[Key, object]):
     Metadata({Key('mypkg.mymodule', ...): 42})
     """
 
-    __slots__ = "_Metadata__wrapped"
+    __slots__ = ("_Metadata__wrapped",)
 
     def __init__(
         self,
         data: Mapping[Key, object] | Iterable[tuple[Key, object]] | None = None,
-    ):
+    ) -> None:
         if not data:
             self.__wrapped = {}
         else:
@@ -144,7 +145,7 @@ class Metadata(MutableMapping[Key, object]):
 
     def __repr__(self) -> str:
         if len(self.__wrapped) > 0:
-            return f"Metadata({repr(self.__wrapped)})"
+            return f"Metadata({self.__wrapped!r})"
         else:
             return "Metadata()"
 
@@ -180,7 +181,7 @@ class Metadata(MutableMapping[Key, object]):
 
     def __ior__(
         self, other: Mapping[Key, object] | Iterable[tuple[Key, object]]
-    ) -> "Metadata":
+    ) -> Self:
         self.update(other)
         return self
 
@@ -298,7 +299,7 @@ class Metadata(MutableMapping[Key, object]):
         data: Mapping[Key, object] | Iterable[tuple[Key, object]],
     ) -> Mapping[Key, object] | Iterable[tuple[Key, object]]:
         if isinstance(data, Mapping):
-            for k, _ in data.items():
+            for k in data:
                 if not isinstance(k, Key):
                     raise TypeError(
                         f"key must be a `Key`, but {k} has type `{type(k).__name__}`"
