@@ -20,7 +20,6 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "bot"
-      - "automation 🦾" # Required for enforce-change-type-label.yaml check
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -48,7 +47,6 @@ updates:
     open-pull-requests-limit: 0
     labels:
       - "bot"
-      - "automation 🦾" # Required for enforce-change-type-label.yaml check
     commit-message:
       prefix: "chore"
       include: "scope"
