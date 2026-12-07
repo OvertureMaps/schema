@@ -133,32 +133,40 @@ class _ErrorModel(BaseModel):
                 ["speed_limit_kph"], FieldEqCondition("road_type", "motorway")
             ),
             _ErrorModel(road_type="motorway"),
-            "`speed_limit_kph` is required when `road_type` = `motorway`, "
-            "but `speed_limit_kph` is not set",
+            (
+                "`speed_limit_kph` is required when `road_type` = `motorway`, "
+                "but `speed_limit_kph` is not set"
+            ),
         ),
         (
             RequireIfConstraint(
                 ["speed_limit_kph", "lanes"], FieldEqCondition("road_type", "motorway")
             ),
             _ErrorModel(road_type="motorway", lanes=2),
-            "`speed_limit_kph`, `lanes` are required when `road_type` = `motorway`, "
-            "but `speed_limit_kph` is not set",
+            (
+                "`speed_limit_kph`, `lanes` are required when `road_type` = `motorway`, "
+                "but `speed_limit_kph` is not set"
+            ),
         ),
         (
             RequireIfConstraint(
                 ["speed_limit_kph", "lanes"], FieldEqCondition("road_type", "motorway")
             ),
             _ErrorModel(road_type="motorway"),
-            "`speed_limit_kph`, `lanes` are required when `road_type` = `motorway`, "
-            "but `speed_limit_kph`, `lanes` are not set",
+            (
+                "`speed_limit_kph`, `lanes` are required when `road_type` = `motorway`, "
+                "but `speed_limit_kph`, `lanes` are not set"
+            ),
         ),
         (
             ForbidIfConstraint(
                 ["speed_limit_kph"], Not(FieldEqCondition("road_type", "motorway"))
             ),
             _ErrorModel(speed_limit_kph=50),
-            "`speed_limit_kph` is forbidden when `road_type` ≠ `motorway`, "
-            "but `speed_limit_kph` is set",
+            (
+                "`speed_limit_kph` is forbidden when `road_type` ≠ `motorway`, "
+                "but `speed_limit_kph` is set"
+            ),
         ),
         (
             RequireAnyOfConstraint("speed_limit_kph", "lanes"),
@@ -187,8 +195,10 @@ class _ErrorModel(BaseModel):
                 FieldEqCondition("road_type", "motorway"), FieldEqCondition("a", True)
             ),
             _ErrorModel(),
-            "At least one of these conditions must be true: "
-            "`road_type` = `motorway`, `a` = `true`, but none is",
+            (
+                "At least one of these conditions must be true: "
+                "`road_type` = `motorway`, `a` = `true`, but none is"
+            ),
         ),
         (
             MinFieldsSetConstraint(1),
