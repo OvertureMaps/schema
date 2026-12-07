@@ -116,7 +116,7 @@ Two CI checks may comment on your PR:
 - [vnext compatibility check](.github/workflows/vnext-compat.yaml): fails and
   posts the fix if your change clashes with unreleased `vnext` work.
 - [PR advisory check](.github/workflows/pr-advisory.yaml): flags a likely
-  change-type / target-branch mismatch. Advisory only; the reviewer decides.
+  breaking-change (`!`) / target-branch mismatch in the PR title. Advisory only; the reviewer decides.
 
 Follow the comment each check leaves on the PR.
 

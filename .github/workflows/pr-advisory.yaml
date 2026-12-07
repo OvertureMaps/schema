@@ -1,18 +1,18 @@
 name: PR advisory check
 
-# Advisory only — never blocks a PR. Warns when the change-type label and
-# target branch look mismatched so the reviewer can catch it early.
+# Advisory only — never blocks a PR. Warns when the Conventional Commits title
+# and target branch look mismatched so the reviewer can catch it early.
 #
 # Rules (reviewer remains the source of truth):
-#   • PR → vnext  without the major label → warn (vnext is for breaking changes)
-#   • PR → main   with    the major label → warn (major/breaking belongs on vnext)
+#   • PR → vnext  without "!" before the colon → warn (vnext is for breaking changes)
+#   • PR → main   with    "!" before the colon → warn (breaking belongs on vnext)
 #
 # Skipped for vnext→main release PRs (head_ref == 'vnext').
 
 on:
   pull_request:
     branches: [main, vnext]
-    types: [opened, reopened, labeled, unlabeled, edited]
+    types: [opened, reopened, edited]
 
 permissions:
   contents: read
@@ -23,33 +23,30 @@ concurrency:
 
 jobs:
   pr-target-check:
-    name: Check PR target vs change-type label
+    name: Check PR target vs title
     # Only allocate a runner when something that can affect the result has changed:
-    #   - PR opened/reopened  → initial label state unknown
-    #   - major label added or removed → the only label this check cares about
-    # All other label events (cosmetic, docs, automation, minor) are skipped for free.
+    # PR opened/reopened, or the title or base branch edited.
     if: |
       github.event.action == 'opened' ||
       github.event.action == 'reopened' ||
-      github.event.action == 'edited' && github.event.changes.base != null ||
-      github.event.label.name == 'change type - major 🚨'
+      github.event.action == 'edited' &&
+      (github.event.changes.base != null || github.event.changes.title != null)
     runs-on: ubuntu-slim
     permissions:
       contents: read
       pull-requests: write # Required to upsert the advisory warning PR comment
     steps:
-      - name: Check label vs target branch
+      - name: Check title vs target branch
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const MAJOR_LABEL  = 'change type - major 🚨';
             const COMMENT_TAG  = '<!-- p1-pr-target-check -->';
 
             const pr        = context.payload.pull_request;
             const targetRef = pr.base.ref;
             const headRef   = pr.head.ref;
-            const labels    = pr.labels.map(l => l.name);
-            const hasMajor  = labels.includes(MAJOR_LABEL);
+            // Conventional Commits breaking marker: "type!:" or "type(scope)!:".
+            const hasMajor  = /^[^:\s]*!:/.test(pr.title);
 
             // Skip vnext→main release PRs — self-referential by design.
             if (headRef === 'vnext') {
@@ -62,7 +59,7 @@ jobs:
 
             if (targetRef === 'vnext' && !hasMajor) {
               warnings.push(
-                `This PR targets \`vnext\` but does not have the \`${MAJOR_LABEL}\` label. ` +
+                `This PR targets \`vnext\` but its title has no \`!\` breaking-change marker. ` +
                 `\`vnext\` is intended for major or breaking changes. ` +
                 `If this is not a breaking change, consider targeting \`main\` instead.`
               );
@@ -70,7 +67,7 @@ jobs:
 
             if (targetRef === 'main' && hasMajor) {
               warnings.push(
-                `This PR targets \`main\` but has the \`${MAJOR_LABEL}\` label. ` +
+                `This PR targets \`main\` but its title has a \`!\` breaking-change marker. ` +
                 `Major/breaking changes should typically target \`vnext\` instead.`
               );
             }
