@@ -126,11 +126,13 @@ update-baselines:
 # the build to that package. towncrier takes the version from the command line
 # (the shared config has none) and consumes the fragments, so a package whose
 # CHANGELOG.md already has a section for its version is refused: a build would
-# add a second one. DATE defaults to today. Each fragment's paragraphs are
+# add a second one. SKIP_RELEASED=1 leaves such a package and its fragments
+# unbuilt instead, and succeeds when every package with fragments is one. DATE
+# defaults to today. Each fragment's paragraphs are
 # joined onto one line first, so a wrapped fragment and an unwrapped one render
 # alike in the release notes.
 changelog:
-	@builds=; refused=; \
+	@builds=; refused=; skipped=; \
 	for d in packages/$(if $(PACKAGE),$(PACKAGE),*)/; do \
 		d=$${d%/}; \
 		test -f "$$d/pyproject.toml" || { echo "ERROR: no package at $$d" >&2; exit 1; }; \
@@ -138,6 +140,11 @@ changelog:
 		test -n "$$v" || { echo "ERROR: no version in $$d/pyproject.toml" >&2; exit 1; }; \
 		[ -n "$$(ls -A "$$d/changelog.d" 2>/dev/null | grep -vFx README.md)" ] || continue; \
 		if grep -qs "^## \[$$v\]" "$$d/CHANGELOG.md"; then \
+			if [ -n "$(SKIP_RELEASED)" ]; then \
+				echo "Skipping $$d: $$d/CHANGELOG.md already has a ## [$$v] section; its fragments stay"; \
+				skipped=1; \
+				continue; \
+			fi; \
 			echo "ERROR: $$d/CHANGELOG.md already has a ## [$$v] section" >&2; \
 			refused=1; \
 		fi; \
@@ -147,7 +154,7 @@ changelog:
 		echo "Nothing was built. Run 'uv run --script scripts/infer_versions.py --apply' first, or raise the version in pyproject.toml. While a package is held at a released version, build the others one at a time with PACKAGE=<package>." >&2; \
 		exit 1; \
 	fi; \
-	test -n "$$builds" || { echo "ERROR: no package $(if $(PACKAGE),$(PACKAGE) ,)has changelog fragments" >&2; exit 1; }; \
+	test -n "$$builds$$skipped" || { echo "ERROR: no package $(if $(PACKAGE),$(PACKAGE) ,)has changelog fragments" >&2; exit 1; }; \
 	for build in $$builds; do \
 		d=$${build%=*}; v=$${build#*=}; \
 		uv run python scripts/unwrap_fragments.py "$$d/changelog.d" || exit 1; \

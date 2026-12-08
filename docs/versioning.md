@@ -288,9 +288,28 @@ read them next to the version bumps. A build consumes fragments, so a change tha
 lands on `main` afterward is handled by rebuilding, never by running the build
 again on top. Keep the build in the last commit of the branch,
 `chore(release): draft <version> changelogs`, so it can be dropped and redone.
-Hand edits go under it: after one, drop the drafted commit, commit the edit with
-the `uv.lock` that `uv lock` rewrites, then apply and rebuild as in steps 2 and 3
-below. An edit left on top is what the next drop removes.
+After a hand edit, drop the drafted commit as in step 1, commit the `uv.lock` that
+`uv lock` rewrites, then apply and rebuild as in steps 2 and 3 below, which puts
+the build last again. Reword a release note in its fragment on `main`: a commit
+that edits a drafted `CHANGELOG.md` conflicts with dropping the drafted commit.
+
+[`release-pr.yaml`](../.github/workflows/release-pr.yaml) runs these steps for
+`release/next` through
+[`release-pr.sh`](../.github/scripts/release-pr.sh): it drops the drafted commit
+wherever it sits (a hand commit pushed after it leaves it mid-branch), rebases, applies
+the inferred versions in a commit with the `Versions-Inferred-By` trailer, rebuilds the
+draft commit, pushes with a lease on the tip it read, and creates or edits the draft PR. A
+package held at its released version builds nothing and keeps its fragments
+(`make changelog SKIP_RELEASED=1`), and a package bumped only because a dependency was
+gets a fragment naming the floors it raised. The build runs the release branch's own
+`Makefile`, scripts and dependencies, so it runs in a job with no token that can write;
+a second job runs `main`'s copy of the script to push the result and edit the PR.
+`tests/test_release_pr.py` runs it against a throwaway origin. Squash-merge the PR it
+opens: each run that changes something adds a commit to the branch, and that history
+matters only while the PR is open. A rebuild whose only change is the date on the
+changelog headings is not pushed, so on the day you merge, run the workflow with `date`
+set to that day to restamp them (`gh workflow run release-pr.yaml -f date=<yyyy-mm-dd>`). A release note, the `overture-schema` section's
+included, changes through a fragment on `main`, which the next run builds in.
 
 1. Record the branch tip (`OLD`), drop the drafted commit and rebase onto the new
    `main`. Consumed fragments come back to `changelog.d/`, next to the ones `main`
@@ -300,7 +319,7 @@ below. An edit left on top is what the next drop removes.
    git rev-parse <release-branch>
    git fetch origin
    git switch <release-branch>
-   git switch -C <release-branch> HEAD~1
+   git rebase --onto <drafted-commit>~1 <drafted-commit>
    git rebase origin/main
    ```
 
