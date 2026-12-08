@@ -242,27 +242,52 @@ reserved namespaces, and provider authoring.
 ### Model Extensions
 
 A data producer can attach optional fields to models it does not own. An
-extension is registered on the same `overture.models` entry-point group as any
-other model; discovery recognizes it as an extension by its `Extends` metadata.
-A model extension declares its targets with `@extends`:
+extension is a **schema-composition** primitive (not a mixin): each extension
+registered on the `overture.models` entry-point group adds **one optional
+field** — named after the entry point and typed by the extension — to every
+registered model its targets resolve to. For example, registering
+`OperatingHours` below under the entry-point name `operating_hours` attaches
+`operating_hours: OperatingHours | None = None` to `Place` rather than mixing
+`primary` directly into `Place`'s top-level fields:
 
 ```python
+from pydantic import BaseModel, RootModel
+
+from overture.schema.buildings import Building
+from overture.schema.places import Place
 from overture.schema.system.extension import extends
+from overture.schema.system.model_constraint import no_extra_fields
+from overture.schema.system.numeric import uint8
 
 
 @extends(Place)
+@no_extra_fields
 class OperatingHours(BaseModel):
     primary: list[str]
+
+
+@extends(Place, Building)
+class Capacity(RootModel[uint8]):
+    """Maximum occupancy of a place or building."""
 ```
 
-Non-model extensions (e.g. a scalar `NewType`) use `Extends(...)` inside
-`Annotated` metadata instead. During discovery each extension is exposed as a
-standalone one-field wrapper model -- internal merge machinery, hidden by
-`select_models` unless `include_extension_entries=True` is passed -- and the
-extension pass adds the field, optional and named after the entry point, to
-every registered model the targets resolve to. `select_models` applies that
-pass after selection, so excluding the `extension` tag (or an extension's more
-specific tag) opts out of the merge itself, not just the wrapper's visibility.
+Apply `@no_extra_fields` to record extensions so misspelled fields inside an
+extension payload are rejected rather than silently ignored. Scalar, container,
+and union extensions wrap their root type (including an existing `NewType`) in
+a `RootModel` subclass decorated with `@extends(...)`.
+
+This mechanism defines the *merged* target schema — extension fields alongside
+core fields, whether stored together or after a consumer column-joins
+standalone extension data (for example on a GERS ID). Standalone
+delivery-record schemas (join key + payload, versioning, overlay rules) are
+outside the scope of `@extends`.
+
+Discovery recognizes `@extends`-decorated classes, tags them `extension` via the
+built-in `extension` tag provider, and merges their fields into targeted models
+by default. `select_models` runs that merge *after* selection and omits the
+extension entries themselves from the returned dict; excluding the `extension`
+tag (or a more specific tag attached to an extension) opts out of merging those
+fields.
 
 #### How Targets Resolve
 
@@ -288,9 +313,9 @@ class Version(RootModel[int]):
     pass
 
 
-Extends(Segment)  # OK -- extends RoadSegment and RailSegment
-Extends(Version)  # TypeError -- scalar root resolves to no models
-Extends(Segment | Version)  # TypeError -- every union arm must resolve
+extends(Segment)  # OK -- extends RoadSegment and RailSegment
+extends(Version)  # TypeError -- scalar root resolves to no models
+extends(Segment | Version)  # TypeError -- every union arm must resolve
 ```
 
 The extension pass applies the same alias view to registered entries: a

@@ -491,13 +491,12 @@ def flat_specs_from_discovery(
     theme: str | None = None,
 ) -> list[RecordSpec]:
     """Build a flat list of RecordSpecs from discovery, with entry_point set."""
-    models = discover_models()
-    if theme:
-        models = select_models(
-            models,
-            TagSelector(include_any=(f"overture:theme={theme}",)),
-            include_extension_entries=True,
-        )
+    selector = (
+        TagSelector(include_any=(f"overture:theme={theme}",))
+        if theme
+        else TagSelector()
+    )
+    models = select_models(discover_models(apply_extensions=False), selector)
     return [
         spec
         for key, cls in models.items()

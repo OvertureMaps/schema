@@ -98,9 +98,7 @@ def extract_discriminator(
 
 
 _TypeShape = tuple[object, ...]
-_FieldKey = tuple[
-    str, _TypeShape, frozenset[object], tuple[bool, str | None], bool
-]
+_FieldKey = tuple[str, _TypeShape, frozenset[object], tuple[bool, str | None], bool]
 
 
 def _structural_fingerprint(spec: FieldSpec) -> _TypeShape:

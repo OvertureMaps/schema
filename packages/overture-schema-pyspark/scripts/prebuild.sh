@@ -16,7 +16,7 @@ cd "$repo_root"
 
 output_dir="packages/overture-schema-pyspark/src/overture/schema/pyspark/expressions/generated"
 rm -rf "$output_dir"
-uv run overture-codegen generate --format pyspark --output-dir "$output_dir"
+uv run overture-codegen generate --format pyspark --exclude extension --output-dir "$output_dir"
 
 # Guard against a silently empty tree: if codegen ever regresses to produce
 # nothing, fail loudly here instead of shipping a hollow package to PyPI.

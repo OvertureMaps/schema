@@ -730,9 +730,8 @@ buildings = select_models(
 
 `TagSelector` takes `include_any` (OR scope), `require_all` (AND narrowing), and
 `exclude_any` (OR-NOT). An empty selector selects everything. `select_models` expects
-the raw registry (`apply_extensions=False`) and applies the surviving extensions after
-selection; standalone extension wrapper entries stay hidden unless
-`include_extension_entries=True` is passed.
+the raw registry (`apply_extensions=False`), applies the surviving extensions after
+selection, and omits the extension entries themselves from the result.
 
 ### 2.7 Reading enum member documentation
 

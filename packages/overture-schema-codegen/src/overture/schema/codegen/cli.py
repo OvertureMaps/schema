@@ -62,11 +62,7 @@ def cli() -> None:
 @cli.command("list")
 def list_models() -> None:
     """List all discovered models."""
-    # A listing is introspection, not selection: show every discoverable
-    # entry, extension wrappers included.
-    models = select_models(
-        discover_models(apply_extensions=False), include_extension_entries=True
-    )
+    models = select_models(discover_models(apply_extensions=False))
     # Name every entry from its entry point, not the loaded object: a
     # discriminated union loads as an `Annotated[...]` alias with no
     # `__name__`, so `str(model)` would print the whole type expression.

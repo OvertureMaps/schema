@@ -12,7 +12,7 @@ from codegen_test_support import (
     assert_literal_field,
     find_field,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, RootModel
 
 from overture.schema.codegen.extraction.field import ModelRef, Primitive
 from overture.schema.codegen.extraction.field_walk import (
@@ -24,7 +24,6 @@ from overture.schema.codegen.extraction.model_extraction import extract_model
 from overture.schema.system.extension import (
     create_extended_model,
     extends,
-    wrap_extension,
 )
 from overture.schema.system.field_constraint import UniqueItemsConstraint
 from overture.schema.system.geometric import (
@@ -568,14 +567,26 @@ class TestExtensionFields:
         class Ext(BaseModel):
             note: str
 
-        wrapper = wrap_extension("ext", Ext)
-        assert wrapper is not None
-        extended = create_extended_model(Target, {"ext": wrapper})
+        extended = create_extended_model(Target, {"ext": Ext})
 
         spec = extract_model(extended)
 
         assert find_field(spec, "name").is_extension is False
         assert find_field(spec, "ext").is_extension is True
+
+    def test_rootmodel_scalar_extension_field_is_flagged(self) -> None:
+        class Target(BaseModel):
+            name: str
+
+        @extends(Target)
+        class Capacity(RootModel[int]):
+            pass
+
+        extended = create_extended_model(Target, {"capacity": Capacity})
+        spec = extract_model(extended)
+
+        assert find_field(spec, "name").is_extension is False
+        assert find_field(spec, "capacity").is_extension is True
 
     def test_model_without_extensions_has_no_flagged_fields(self) -> None:
         class Plain(BaseModel):

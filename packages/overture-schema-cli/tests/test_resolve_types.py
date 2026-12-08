@@ -12,8 +12,8 @@ import pytest
 from pydantic import BaseModel
 
 from overture.schema.cli.commands import resolve_types
-from overture.schema.system.discovery import ModelKey, TagSelector
-from overture.schema.system.extension import extends, wrap_extension
+from overture.schema.system.discovery import ModelDict, ModelKey, TagSelector
+from overture.schema.system.extension import extends
 
 DISCOVER_MODELS = "overture.schema.cli.commands.discover_models"
 
@@ -98,25 +98,22 @@ class OpeningHours(BaseModel):
     primary: str | None = None
 
 
-_maybe_wrapper = wrap_extension("opening_hours", OpeningHours)
-assert _maybe_wrapper is not None
-
 DINER_KEY = ModelKey(
     name="diner", entry_point="mock:Diner", tags=frozenset({"feature"})
 )
-WRAPPER_KEY = ModelKey(
+EXTENSION_KEY = ModelKey(
     name="opening_hours",
     entry_point="mock:OpeningHours",
     tags=frozenset({"extension"}),
 )
-EXTENSION_MODELS = {DINER_KEY: Diner, WRAPPER_KEY: _maybe_wrapper}
+EXTENSION_MODELS: ModelDict = {DINER_KEY: Diner, EXTENSION_KEY: OpeningHours}
 
 
 class TestExtensionApplication:
     """Extensions apply at selection time, so the selector's excludes opt out.
 
     Pins the load-bearing ordering: were extensions merged before the selector
-    ran, `--exclude extension` would remove the wrapper entry but leave the
+    ran, `--exclude extension` would remove the extension entry but leave the
     merged field on the feature models.
     """
 

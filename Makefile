@@ -23,6 +23,7 @@ clean-pyspark:
 
 generate-pyspark: uv-sync clean-pyspark
 	@uv run overture-codegen generate --format pyspark \
+		--exclude extension \
 		--output-dir $(PYSPARK_EXPRESSIONS) \
 		--test-output-dir $(PYSPARK_GENERATED_TESTS)
 	@uv run ruff check --fix --quiet $(PYSPARK_EXPRESSIONS) $(PYSPARK_GENERATED_TESTS)

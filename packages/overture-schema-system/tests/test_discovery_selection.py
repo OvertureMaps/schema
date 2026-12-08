@@ -1,15 +1,16 @@
 """Tests for `select_models`: user predicates, extension application, default hiding."""
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, RootModel
 
 from overture.schema.system.discovery import (
     ModelKey,
     TagSelector,
+    extend_models,
     select_models,
 )
 from overture.schema.system.discovery.types import ModelDict
-from overture.schema.system.extension import extends, wrap_extension
+from overture.schema.system.extension import extends
 
 
 class Building(BaseModel):
@@ -17,19 +18,13 @@ class Building(BaseModel):
 
 
 @extends(Building)
-class Capacity(BaseModel):
-    capacity: int | None = None
+class Capacity(RootModel[int]):
+    pass
 
 
 @extends(Building)
 class Hours(BaseModel):
     hours: str | None = None
-
-
-def _wrapper(name: str, obj: object) -> type[BaseModel]:
-    wrapper = wrap_extension(name, obj)
-    assert wrapper is not None
-    return wrapper
 
 
 def _key(name: str, *tags: str, entry_point: str | None = None) -> ModelKey:
@@ -47,8 +42,8 @@ HOURS_UNTAGGED = _key("hours")
 
 MODELS: ModelDict = {
     BUILDING: Building,
-    CAPACITY: _wrapper("capacity", Capacity),
-    HOURS_UNTAGGED: _wrapper("hours", Hours),
+    CAPACITY: Capacity,
+    HOURS_UNTAGGED: Hours,
 }
 
 
@@ -59,7 +54,7 @@ def _fields(models: ModelDict, name: str) -> set[str]:
 
 
 # ---------------------------------------------------------------------------
-# Wrapper-entry visibility
+# Extension-entry visibility
 # ---------------------------------------------------------------------------
 
 
@@ -68,34 +63,15 @@ def test_extensions_dropped_by_default() -> None:
 
 
 def test_hiding_is_structural_not_tag_based() -> None:
-    # The untagged wrapper is still hidden: fail-safe against tag failures.
+    # The untagged extension entry is still hidden: fail-safe against tag failures.
     assert HOURS_UNTAGGED not in select_models(MODELS)
 
 
-def test_include_extension_entries_shows_everything() -> None:
-    selected = select_models(MODELS, include_extension_entries=True)
-    assert set(selected) == set(MODELS)
-    # Wrapper entries pass through unchanged; only targets are rebuilt.
-    assert selected[CAPACITY] is MODELS[CAPACITY]
-    assert selected[HOURS_UNTAGGED] is MODELS[HOURS_UNTAGGED]
-
-
-def test_engaging_the_tag_does_not_surface_wrappers() -> None:
-    # Wrappers are internal merge machinery: no selector spelling surfaces
-    # them, only the explicit `include_extension_entries=True`.
+def test_engaging_the_tag_does_not_surface_extension_entries() -> None:
+    # Extension entries are not standalone selectable models: no selector spelling
+    # surfaces them from `select_models`.
     assert select_models(MODELS, TagSelector(include_any=("extension",))) == {}
     assert select_models(MODELS, TagSelector(require_all=("extension",))) == {}
-
-
-def test_listing_wrappers_requires_the_explicit_parameter() -> None:
-    # The supported introspection route: the explicit parameter, with the
-    # selector still applying (only the tagged wrapper matches here).
-    selected = select_models(
-        MODELS,
-        TagSelector(include_any=("extension",)),
-        include_extension_entries=True,
-    )
-    assert set(selected) == {CAPACITY}
 
 
 def test_user_exclusion_always_wins() -> None:
@@ -105,17 +81,16 @@ def test_user_exclusion_always_wins() -> None:
     assert select_models(MODELS, selector, type_names=("capacity",)) == {}
 
 
-def test_naming_a_wrapper_does_not_surface_it() -> None:
-    # Wrappers are not resolvable types: naming one selects nothing rather
-    # than exposing the permissive standalone model.
+def test_naming_an_extension_entry_does_not_surface_it() -> None:
+    # Extensions contribute fields to targets rather than standing alone as
+    # selectable types: naming one selects nothing.
     assert select_models(MODELS, type_names=("capacity",)) == {}
     assert select_models(MODELS, type_names=("hours",)) == {}
 
 
 def test_name_collision_selects_the_visible_entry_only() -> None:
     # A model and an extension sharing an entry-point name: naming it selects
-    # the visible entry only, so a collision cannot smuggle the permissive
-    # wrapper into a selection.
+    # the visible model entry only.
     collided_model = _key("capacity", "feature", entry_point="other:Capacity")
     models: ModelDict = {**MODELS, collided_model: Building}
     selected = select_models(models, type_names=("capacity",))
@@ -164,20 +139,20 @@ def test_type_names_do_not_gate_application() -> None:
 
 
 def test_already_extended_input_with_exclusion_raises() -> None:
-    already_extended = select_models(MODELS, include_extension_entries=True)
+    already_extended = extend_models(MODELS)
     with pytest.raises(ValueError, match="already extended"):
         select_models(already_extended, TagSelector(exclude_any=("extension",)))
 
 
 def test_already_extended_input_with_tag_exclusion_raises() -> None:
-    already_extended = select_models(MODELS, include_extension_entries=True)
+    already_extended = extend_models(MODELS)
     with pytest.raises(ValueError, match="already extended"):
         select_models(already_extended, TagSelector(exclude_any=("community",)))
 
 
 def test_already_extended_input_without_exclusion_is_tolerated() -> None:
-    # Re-selecting previously selected output is fine when no exclusion is in
+    # Re-selecting previously extended output is fine when no exclusion is in
     # play: re-applying an extension is a no-op.
-    already_extended = select_models(MODELS, include_extension_entries=True)
+    already_extended = extend_models(MODELS)
     selected = select_models(already_extended)
     assert {"capacity", "hours"} <= _fields(selected, "building")

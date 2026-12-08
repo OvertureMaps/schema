@@ -7,21 +7,33 @@ from pydantic import BaseModel, Field, Tag, TypeAdapter
 
 from overture.schema.common import OvertureFeature
 from overture.schema.system import Feature
-from overture.schema.system.discovery import discover_models, select_models
+from overture.schema.system.discovery import (
+    TagSelector,
+    discover_models,
+    select_models,
+)
 
 if TYPE_CHECKING:
     from typing_extensions import TypeForm
 
 
-def validate(data: object) -> BaseModel:
+def validate(
+    data: object,
+    *,
+    selector: TagSelector = TagSelector(),
+) -> BaseModel:
     """
-    Validate a Python object, which can be a dictionary or model instance, using the union of all
-    discovered Overture models.
+    Validate a Python object, which can be a dictionary or model instance, using the union of
+    selected Overture models.
 
     Parameters
     ----------
     data : object
         Python object to validate against the model.
+    selector : TagSelector
+        Tag predicates selecting which discovered models participate (and which extensions
+        apply; e.g. ``TagSelector(exclude_any=("extension",))`` validates strictly against
+        unextended models).
 
     Returns
     -------
@@ -31,21 +43,31 @@ def validate(data: object) -> BaseModel:
     Raises
     ------
     ValidationError
-        If `data` is not valid according to one of the discovered Overture models
+        If `data` is not valid according to one of the selected Overture models
+    ValueError
+        If a non-empty `selector` matches no discovered models
     """
-    tap = _union_type_adapter()
+    tap = _union_type_adapter(selector)
 
     return tap.validate_python(data)
 
 
-def validate_json(json_data: str | bytes | bytearray) -> BaseModel:
+def validate_json(
+    json_data: str | bytes | bytearray,
+    *,
+    selector: TagSelector = TagSelector(),
+) -> BaseModel:
     """
-    Validate JSON data using the union of all discovered Overture models.
+    Validate JSON data using the union of selected Overture models.
 
     Parameters
     ----------
     json_data : str | bytes | bytearray
         JSON data to validate
+    selector : TagSelector
+        Tag predicates selecting which discovered models participate (and which extensions
+        apply; e.g. ``TagSelector(exclude_any=("extension",))`` validates strictly against
+        unextended models).
 
     Returns
     -------
@@ -55,9 +77,11 @@ def validate_json(json_data: str | bytes | bytearray) -> BaseModel:
     Raises
     ------
     ValidationError
-        If `json_data` is not valid according to one of the discovered Overture models
+        If `json_data` is not valid according to one of the selected Overture models
+    ValueError
+        If a non-empty `selector` matches no discovered models
     """
-    tap = _union_type_adapter()
+    tap = _union_type_adapter(selector)
 
     return tap.validate_json(json_data)
 
@@ -68,22 +92,38 @@ __all__ = [
 ]
 
 
-def _union_type_adapter() -> TypeAdapter[BaseModel]:
+def _union_type_adapter(
+    selector: TagSelector = TagSelector(),
+) -> TypeAdapter[BaseModel]:
     """
-    Return a Pydantic type adapter that can validate the union of all models discovered using entry
-    points.
+    Return a Pydantic type adapter that can validate the union of discovered models matching
+    *selector*.
+
+    Parameters
+    ----------
+    selector : TagSelector
+        Tag predicates passed to `select_models`.
+
+    Returns
+    -------
+    TypeAdapter[BaseModel]
+        Type adapter over the selected union.
     """
     # Extension data validates through the feature models it was merged into
-    # (`select_models` applies extensions after selection); the permissive
-    # standalone wrappers are dropped by its default hiding.
-    models = select_models(discover_models(apply_extensions=False))
+    # (`select_models` applies extensions after selection and drops extension
+    # entries themselves).
+    models = select_models(discover_models(apply_extensions=False), selector)
     if not models:
-        raise RuntimeError("no registered models found via entry points")
+        if selector == TagSelector():
+            raise RuntimeError("no registered models found via entry points")
+        raise ValueError("no models matched the given selector")
 
     discriminated_models: tuple[type[OvertureFeature], ...] = tuple(
         cast(type[OvertureFeature], m) for m in models.values() if _can_discriminate(m)
     )
-    discriminated_union: UnionType | None = _discriminated_union(discriminated_models)
+    discriminated_union: type[OvertureFeature] | UnionType | None = (
+        _discriminated_union(discriminated_models)
+    )
 
     non_discriminated_models: tuple[type[BaseModel], ...] = tuple(
         m for m in models.values() if not _can_discriminate(m)
@@ -115,17 +155,15 @@ def _discriminated_union(
     """
     if not feature_classes:
         return None
-    else:
-        return Annotated[
-            reduce(
-                or_,
-                (
-                    Annotated[f, Tag(cast(str, _typeliteral(f)))]
-                    for f in feature_classes
-                ),
-            ),
-            Field(discriminator=Feature.field_discriminator("type", *feature_classes)),
-        ]
+    if len(feature_classes) == 1:
+        return feature_classes[0]
+    return Annotated[
+        reduce(
+            or_,
+            (Annotated[f, Tag(cast(str, _typeliteral(f)))] for f in feature_classes),
+        ),
+        Field(discriminator=Feature.field_discriminator("type", *feature_classes)),
+    ]
 
 
 def _can_discriminate(model_class: object) -> bool:

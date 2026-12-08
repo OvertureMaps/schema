@@ -42,13 +42,13 @@ def extension_provider(
     key: ModelKey,
     tags: set[str],
 ) -> set[str]:
-    """Add the `"extension"` tag if any concrete type declares it extends a target model.
+    """Add the `"extension"` tag if any concrete type declares `@extends` targets.
 
     Parameters
     ----------
     types : Iterable[type[BaseModel]]
-        Concrete `BaseModel` subclasses for the entry point. Extension entry points are wrapped
-        into a single wrapper model at load time, so this is the wrapper carrying the targets.
+        Concrete `BaseModel` subclasses for the entry point (including
+        `RootModel` subclasses for scalar, container, and union extensions).
     key : ModelKey
         Key identifying the model.
     tags : set[str]

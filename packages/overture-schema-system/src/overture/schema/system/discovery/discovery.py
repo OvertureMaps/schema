@@ -21,7 +21,7 @@ from overture.schema.system.extension import (
     applied_extension_names,
     create_extended_model,
     extension_targets,
-    wrap_extension,
+    validate_extension_name,
 )
 from overture.schema.system.typing_util import collect_types
 
@@ -180,13 +180,12 @@ def discover_models(
 ) -> ModelDict:
     """Discover and load models via entry points, attaching tags from tag providers.
 
-    A three-stage pipeline -- load and wrap, merge extensions across the complete registry,
-    then generate tags from the final model values -- so tags always describe the classes
-    this function actually returns.
+    A three-stage pipeline -- load, merge extensions across the complete registry, then
+    generate tags from the final model values -- so tags always describe the classes this
+    function actually returns.
 
-    Extension entry points are wrapped into standalone wrapper models at load time. When
-    `apply_extensions` is true (the default), each extension's field is also merged into the
-    target models it extends.
+    When `apply_extensions` is true (the default), each discovered extension's field is
+    merged into the target models it extends.
 
     Parameters
     ----------
@@ -210,9 +209,10 @@ def discover_models(
 
 
 def _load_models(model_group: str) -> ModelDict:
-    """Load and wrap model entry points, keyed with empty tag sets.
+    """Load model entry points, keyed with empty tag sets.
 
-    Load and wrap failures are reported distinctly, each skipping only its entry.
+    Load and extension-name validation failures are reported distinctly, each skipping
+    only its entry.
     """
     models: ModelDict = {}
     try:
@@ -226,15 +226,12 @@ def _load_models(model_group: str) -> ModelDict:
         except Exception as e:  # noqa: BLE001
             log.warning(f"Could not load model {entry.name}: {e}")
             continue
-        try:
-            wrapper = wrap_extension(
-                entry.name, loaded, module=entry.value.partition(":")[0] or None
-            )
-        except Exception as e:  # noqa: BLE001
-            log.warning(f"Could not wrap extension entry {entry.name}: {e}")
-            continue
-        if wrapper is not None:
-            loaded = wrapper
+        if _is_extension(loaded):
+            try:
+                validate_extension_name(entry.name)
+            except Exception as e:  # noqa: BLE001
+                log.warning(f"Could not register extension entry {entry.name}: {e}")
+                continue
         models[ModelKey(name=entry.name, entry_point=entry.value, tags=frozenset())] = (
             loaded
         )
@@ -258,7 +255,7 @@ def _attach_generated_tags(models: ModelDict) -> ModelDict:
 def extend_models(models: ModelDict, *, warn_unapplied: bool = True) -> ModelDict:
     """Merge discovered extensions into the target models they extend.
 
-    Extensions are detected structurally (a wrapper model carrying extension targets), so this works
+    Extensions are detected structurally (any entry declaring extension targets), so this works
     on any `ModelDict` regardless of how its tags were filtered. Extension entries themselves are
     left unchanged; every other model is replaced by an extended subclass if any extension targets
     it.
@@ -278,17 +275,9 @@ def extend_models(models: ModelDict, *, warn_unapplied: bool = True) -> ModelDic
     ModelDict
         Models with extension fields merged into their targets.
     """
-
-    def is_extension(model: object) -> TypeGuard[type[BaseModel]]:
-        return (
-            isinstance(model, type)
-            and issubclass(model, BaseModel)
-            and bool(extension_targets(model))
-        )
-
     extension_candidates: dict[str, list[tuple[ModelKey, type[BaseModel]]]] = {}
     for key, model in models.items():
-        if is_extension(model):
+        if _is_extension(model):
             extension_candidates.setdefault(key.name, []).append((key, model))
 
     extensions: dict[str, type[BaseModel]] = {}
@@ -308,7 +297,7 @@ def extend_models(models: ModelDict, *, warn_unapplied: bool = True) -> ModelDic
     # to extend one model must not abort the pass for every other model.
     extended: ModelDict = {}
     for key, model in models.items():
-        if is_extension(model):
+        if _is_extension(model):
             extended[key] = model
             continue
         try:
@@ -401,9 +390,13 @@ def _filter_models(
     }
 
 
-def _is_extension_entry(model: object) -> bool:
-    """Whether a registry entry structurally declares extension targets."""
-    return bool(extension_targets(model))
+def _is_extension(model: object) -> TypeGuard[type[BaseModel]]:
+    """Whether *model* is an `@extends`-decorated `BaseModel` subclass."""
+    return (
+        isinstance(model, type)
+        and issubclass(model, BaseModel)
+        and bool(extension_targets(model))
+    )
 
 
 def _reject_unhonorable_excludes(
@@ -416,7 +409,7 @@ def _reject_unhonorable_excludes(
 
     An exclusion can only prevent a *pending* merge. If a model in *models* already
     carries an excluded extension's field (it was merged during discovery), silently
-    returning it would make the exclusion a no-op -- the wrapper entry disappears
+    returning it would make the exclusion a no-op -- the extension entry disappears
     while the merged field stays behind.
     """
     if not excluded_names and not blanket_exclusion:
@@ -440,7 +433,6 @@ def select_models(
     selector: TagSelector = TagSelector(),
     *,
     type_names: tuple[str, ...] = (),
-    include_extension_entries: bool = False,
 ) -> ModelDict:
     """Select models by user predicates, then apply the surviving extensions.
 
@@ -450,7 +442,7 @@ def select_models(
 
     Application semantics are asymmetric by design. The selector's
     `exclude_any` gates merging: excluding the ``extension`` tag opts out of
-    every extension (matched structurally, so it also covers a wrapper whose
+    every extension (matched structurally, so it also covers an entry whose
     tag generation failed), and excluding a more specific tag opts out of the
     extensions carrying it. `include_any`/`require_all`/`type_names` do *not*
     gate merging -- selecting ``--type place`` narrows the result to `place`,
@@ -458,18 +450,16 @@ def select_models(
     already-extended models together with an extension exclusion raises
     `ValueError`, because the exclusion could not take effect.
 
-    Visibility of the standalone wrapper *entries* is separate from
-    application: they are internal merge machinery, dropped from the result
-    unless ``include_extension_entries=True`` is passed explicitly (for
-    introspection, e.g. a registry listing; still subject to `selector` and
-    `type_names`). Dropping is structural — declared extension targets, not
-    the ``extension`` tag — so a wrapper whose tag generation failed stays
-    hidden, and neither engaging the tag nor naming a wrapper in `type_names`
+    Visibility of the extension *entries* themselves is separate from
+    application: they contribute fields to targets rather than standing alone as
+    selectable models, so they are omitted from the returned dict (callers
+    introspecting every discovered entry point inspect `discover_models`
+    directly). Dropping is structural — declared extension targets, not the
+    ``extension`` tag — so an entry whose tag generation failed stays hidden,
+    and neither engaging the tag nor naming an extension in `type_names`
     surfaces one.
     """
-    extension_keys = {
-        key for key, model in models.items() if _is_extension_entry(model)
-    }
+    extension_keys = {key for key, model in models.items() if _is_extension(model)}
 
     # Extensions to apply: gated by excludes only.
     blanket_exclusion = _EXTENSION_TAG in selector.exclude_any
@@ -487,19 +477,14 @@ def select_models(
         models, extension_keys, excluded_names, blanket_exclusion
     )
 
-    selected = _filter_models(models, selector, type_names=type_names)
-    regular_selected = {
-        key: model for key, model in selected.items() if key not in extension_keys
+    regular_models = {
+        key: model for key, model in models.items() if key not in extension_keys
     }
-    extended = extend_models({**regular_selected, **applicable}, warn_unapplied=False)
-    result: ModelDict = {
-        key: (model if key in extension_keys else extended[key])
-        for key, model in selected.items()
-    }
-
-    if include_extension_entries:
-        return result
-    return {key: model for key, model in result.items() if key not in extension_keys}
+    selected = _filter_models(regular_models, selector, type_names=type_names)
+    if not selected:
+        return {}
+    extended = extend_models({**selected, **applicable}, warn_unapplied=False)
+    return {key: extended[key] for key in selected}
 
 
 def get_registered_model(model_name: str) -> type[BaseModel] | None:

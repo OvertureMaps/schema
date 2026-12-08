@@ -23,9 +23,9 @@ __all__ = [
     "entry_point_class_alias",
     "entry_point_to_path",
     "extend_models",
-    "select_models",
     "get_registered_model",
     "resolve_entry_point_key",
+    "select_models",
     "split_entry_point",
     "tag",
 ]
