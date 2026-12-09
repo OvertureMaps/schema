@@ -17,6 +17,8 @@ members = [
     "overture-schema-cli",
     "overture-schema-codegen",
     "overture-schema-common",
+    "overture-schema-extensions-capacity",
+    "overture-schema-extensions-operating-hours",
     "overture-schema-pyspark",
     "overture-schema-system",
     "overture-schema-theme-addresses",
@@ -1134,6 +1136,42 @@ dev = [
     { name = "jsonpath-ng", specifier = ">=1.9.0" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20250516" },
     { name = "types-shapely", specifier = ">=2.1.0.20250710" },
+]
+
+[[package]]
+name = "overture-schema-extensions-capacity"
+version = "0.1.0"
+source = { editable = "packages/overture-schema-extensions-capacity" }
+dependencies = [
+    { name = "overture-schema-system" },
+    { name = "overture-schema-theme-buildings" },
+    { name = "overture-schema-theme-places" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "overture-schema-system", editable = "packages/overture-schema-system" },
+    { name = "overture-schema-theme-buildings", editable = "packages/overture-schema-theme-buildings" },
+    { name = "overture-schema-theme-places", editable = "packages/overture-schema-theme-places" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
+
+[[package]]
+name = "overture-schema-extensions-operating-hours"
+version = "0.1.0"
+source = { editable = "packages/overture-schema-extensions-operating-hours" }
+dependencies = [
+    { name = "overture-schema-system" },
+    { name = "overture-schema-theme-places" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "overture-schema-system", editable = "packages/overture-schema-system" },
+    { name = "overture-schema-theme-places", editable = "packages/overture-schema-theme-places" },
+    { name = "pydantic", specifier = ">=2.14.4" },
 ]
 
 [[package]]

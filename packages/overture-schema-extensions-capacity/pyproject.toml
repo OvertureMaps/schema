@@ -1,0 +1,36 @@
+[project]
+maintainers = [
+    {name = "Overture Maps Schema Working Group"},
+]
+dependencies = [
+    "overture-schema-theme-buildings",
+    "overture-schema-theme-places",
+    "overture-schema-system",
+    "pydantic>=2.14.4",
+]
+description = "Overture Maps places and buildings extended with capacity support"
+version = "0.1.0"
+license = "MIT"
+name = "overture-schema-extensions-capacity"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[project.urls]
+Homepage = "https://overturemaps.org"
+Source = "https://github.com/OvertureMaps/schema"
+Issues = "https://github.com/OvertureMaps/schema/issues"
+
+[tool.uv.sources]
+overture-schema-theme-buildings = { workspace = true }
+overture-schema-theme-places = { workspace = true }
+overture-schema-system = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "overture.schema.extensions.capacity"
+
+[project.entry-points."overture.models"]
+capacity = "overture.schema.extensions.capacity:Capacity"
