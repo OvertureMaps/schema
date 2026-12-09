@@ -329,6 +329,7 @@ class TestRenderFeatureExtensionFields:
             note: str
 
         extended = create_extended_model(Target, {"ext": Ext})
+        assert isinstance(extended, type) and issubclass(extended, BaseModel)
 
         spec = extract_model(extended)
         result = render_model(spec)
@@ -349,6 +350,7 @@ class TestRenderFeatureExtensionFields:
             pass
 
         extended = create_extended_model(Place, {"capacity": Capacity})
+        assert isinstance(extended, type) and issubclass(extended, BaseModel)
 
         spec = extract_model(extended)
         result = render_model(spec)

@@ -568,6 +568,7 @@ class TestExtensionFields:
             note: str
 
         extended = create_extended_model(Target, {"ext": Ext})
+        assert isinstance(extended, type) and issubclass(extended, BaseModel)
 
         spec = extract_model(extended)
 
@@ -583,6 +584,7 @@ class TestExtensionFields:
             pass
 
         extended = create_extended_model(Target, {"capacity": Capacity})
+        assert isinstance(extended, type) and issubclass(extended, BaseModel)
         spec = extract_model(extended)
 
         assert find_field(spec, "name").is_extension is False
