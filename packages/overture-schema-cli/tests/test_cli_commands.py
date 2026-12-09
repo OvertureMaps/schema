@@ -8,9 +8,12 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 from conftest import build_feature
+from pydantic import BaseModel
 
+from overture.schema.cli import commands as commands_mod
 from overture.schema.cli.commands import cli
-from overture.schema.system.discovery import discover_models
+from overture.schema.system.discovery import ModelDict, ModelKey, discover_models
+from overture.schema.system.extension import extends
 
 _HELP_INVOCATIONS = [["--help"]] + [[name, "--help"] for name in sorted(cli.commands)]
 
@@ -55,6 +58,49 @@ class TestListTypesCommand:
         result = cli_runner.invoke(cli, ["list-types", "--help"])
         assert result.exit_code == 0
         assert "list-types" in result.output.lower()
+
+    def test_list_types_includes_extensions(
+        self, cli_runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Extension entries appear in list-types with their tags."""
+
+        class TargetModel(BaseModel):
+            name: str
+
+        @extends(TargetModel)
+        class HoursExt(BaseModel):
+            hours: str
+
+        fake_models: ModelDict = {
+            ModelKey(
+                name="place",
+                entry_point="mock:TargetModel",
+                tags=frozenset({"feature", "overture:theme=places"}),
+            ): TargetModel,
+            ModelKey(
+                name="operating_hours",
+                entry_point="mock:HoursExt",
+                tags=frozenset({"extension"}),
+            ): HoursExt,
+        }
+        monkeypatch.setattr(commands_mod, "discover_models", lambda **_kw: fake_models)
+
+        result = cli_runner.invoke(cli, ["list-types"])
+        assert result.exit_code == 0
+        lines = {
+            line.split()[0]: line for line in result.output.splitlines() if line.strip()
+        }
+        assert set(lines) == {"operating_hours", "place"}
+        assert "extension" in lines["operating_hours"]
+
+        ext_only = cli_runner.invoke(cli, ["list-types", "--tag", "extension"])
+        assert ext_only.exit_code == 0
+        ext_lines = {
+            line.split()[0]: line
+            for line in ext_only.output.splitlines()
+            if line.strip()
+        }
+        assert set(ext_lines) == {"operating_hours"}
 
 
 class TestHelpFormatting:

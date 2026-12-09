@@ -23,7 +23,7 @@ from overture.schema.system.discovery import (
     ModelKey,
     TagSelector,
     discover_models,
-    filter_models,
+    select_models,
 )
 from overture.schema.system.discovery.tag import get_values_for_key
 from overture.schema.system.json_schema import json_schema
@@ -34,7 +34,10 @@ from .error_formatting import (
     group_errors_by_discriminator,
     select_most_likely_errors,
 )
-from .tag_options import build_selector, tag_selection_options
+from .tag_options import (
+    build_selector,
+    tag_selection_options,
+)
 from .type_analysis import StructuralTuple, get_item_index, introspect_union
 from .types import ErrorLocation, UnionType, ValidationErrorDict
 
@@ -223,9 +226,17 @@ def resolve_types(
     *,
     type_names: tuple[str, ...] = (),
 ) -> UnionType:
-    """Resolve a TagSelector + type-names into a Pydantic union type."""
-    models = discover_models()
-    models = filter_models(models, selector, type_names=type_names)
+    """Resolve a TagSelector + type-names into a Pydantic union type.
+
+    Discovers the raw registry and lets `select_models` apply extensions after
+    selection, so the selector's excludes opt out of extension fields
+    (``--exclude extension`` yields the un-extended models) while includes and
+    type names only narrow which models are validated against. Extension
+    entries contribute fields to their target models rather than resolving to
+    standalone validatable types themselves.
+    """
+    models = discover_models(apply_extensions=False)
+    models = select_models(models, selector, type_names=type_names)
 
     if not models:
         raise ValueError("No models found matching the specified criteria")
@@ -918,8 +929,15 @@ def list_types(
       $ overture-schema list-types --group-by overture:theme
     """
     try:
-        models = discover_models()
-        models = filter_models(models, build_selector(tags, filters, excludes))
+        selector = build_selector(tags, filters, excludes)
+        # A listing is introspection, not selection: filter the raw registry
+        # directly so every discoverable entry (extensions included) is shown
+        # without building merged subclasses.
+        models = {
+            key: model
+            for key, model in discover_models(apply_extensions=False).items()
+            if selector.matches(key.tags)
+        }
 
         if group_by:
             grouped_models: dict[str, set[ModelKey]] = {}

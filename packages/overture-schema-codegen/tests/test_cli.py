@@ -6,9 +6,13 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from pydantic import BaseModel
 
+import overture.schema.codegen.cli as codegen_cli_mod
 from overture.schema.codegen.cli import cli
 from overture.schema.codegen.extraction.specs import RecordSpec
+from overture.schema.system.discovery import ModelDict, ModelKey
+from overture.schema.system.extension import extends
 
 
 class TestCliList:
@@ -32,6 +36,38 @@ class TestCliList:
 
         assert "Segment" in result.output.split()
         assert "typing.Annotated" not in result.output
+
+    def test_list_omits_extension_entries(
+        self, cli_runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Extension entries are omitted from `overture-codegen list`."""
+
+        class TargetModel(BaseModel):
+            name: str
+
+        @extends(TargetModel)
+        class HoursExt(BaseModel):
+            hours: str
+
+        fake_models: ModelDict = {
+            ModelKey(
+                name="place",
+                entry_point="mock:TargetModel",
+                tags=frozenset({"feature"}),
+            ): TargetModel,
+            ModelKey(
+                name="operating_hours",
+                entry_point="mock:HoursExt",
+                tags=frozenset({"extension"}),
+            ): HoursExt,
+        }
+        monkeypatch.setattr(
+            codegen_cli_mod, "discover_models", lambda **_kw: fake_models
+        )
+
+        result = cli_runner.invoke(cli, ["list"])
+        assert result.exit_code == 0
+        assert result.output.split() == ["TargetModel"]
 
 
 class TestCliGenerate:
@@ -64,8 +100,8 @@ class TestCliGenerate:
         )
 
         assert result.exit_code == 0
-        assert "Building" in result.output
-        assert "Place" not in result.output
+        assert "# Building" in result.output
+        assert "# Place" not in result.output
 
     def test_generate_accepts_filter_flag(self, cli_runner: CliRunner) -> None:
         """generate accepts --filter without error.

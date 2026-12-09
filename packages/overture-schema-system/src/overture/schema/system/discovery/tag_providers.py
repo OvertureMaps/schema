@@ -5,7 +5,9 @@ from collections.abc import Iterable
 from pydantic import BaseModel
 
 from overture.schema.system import Feature
+from overture.schema.system.discovery.discovery import _EXTENSION_TAG
 from overture.schema.system.discovery.types import ModelKey
+from overture.schema.system.extension import extension_targets
 
 
 def feature_provider(
@@ -32,4 +34,31 @@ def feature_provider(
     """
     if any(issubclass(tp, Feature) for tp in types):
         tags.add("feature")
+    return tags
+
+
+def extension_provider(
+    types: Iterable[type[BaseModel]],
+    key: ModelKey,
+    tags: set[str],
+) -> set[str]:
+    """Add the `"extension"` tag if any concrete type declares `@extends` targets.
+
+    Parameters
+    ----------
+    types : Iterable[type[BaseModel]]
+        Concrete `BaseModel` subclasses for the entry point (including
+        `RootModel` subclasses for scalar, container, and union extensions).
+    key : ModelKey
+        Key identifying the model.
+    tags : set[str]
+        Current tags; may be extended.
+
+    Returns
+    -------
+    set[str]
+        Updated tags, with `"extension"` added if applicable.
+    """
+    if any(extension_targets(tp) for tp in types):
+        tags.add(_EXTENSION_TAG)
     return tags
