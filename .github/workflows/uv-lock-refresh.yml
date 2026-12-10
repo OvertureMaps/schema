@@ -35,7 +35,7 @@ jobs:
       # triggers CI normally, unlike a GITHUB_TOKEN-authored PR.
       - name: Generate app token
         id: app-token
-        uses: OvertureMaps/workflows/.github/actions/releaser-token@b7c248ccc5c359f79d425e95207d7ebe0358ed80 # v1.0.4
+        uses: OvertureMaps/workflows/.github/actions/releaser-token@8a58b23bf6478fffcc0d2da824b6fa72cb98bd86 # v2.1.0
         with:
           role-to-assume: arn:aws:iam::816069134238:role/gha-pull-requester-secrets-reader
           secret-id: omf-github-terraform/pull-requester/pem
