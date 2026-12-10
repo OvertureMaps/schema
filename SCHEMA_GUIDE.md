@@ -163,10 +163,10 @@ water              feature  overture  overture:theme=base
 ```
 
 ```bash
-uv run overture-schema validate examples/buildings/building-polygon.yaml
+uv run overture-schema validate reference/examples/buildings/building-polygon.yaml
 ```
 ```
-✓ Successfully validated examples/buildings/building-polygon.yaml
+✓ Successfully validated reference/examples/buildings/building-polygon.yaml
 ```
 
 That file is a sample building that ships with the repo. For what's inside it, why it's
@@ -679,7 +679,7 @@ The object you get back for `height` is the complete machine-checkable contract 
 import json, yaml
 from overture.schema.buildings import Building
 
-d = yaml.safe_load(open("examples/buildings/building-polygon.yaml"))
+d = yaml.safe_load(open("reference/examples/buildings/building-polygon.yaml"))
 d["properties"]["height"] = 5
 d["properties"]["min_height"] = 100  # a floor above the roof
 print("accepted:", Building.model_validate_json(json.dumps(d)).height)
@@ -816,7 +816,7 @@ import json, yaml
 from overture.schema.buildings import Building
 
 # 1. LOAD — the file is GeoJSON, so go through JSON mode
-doc = yaml.safe_load(open("examples/buildings/building-polygon.yaml"))
+doc = yaml.safe_load(open("reference/examples/buildings/building-polygon.yaml"))
 b = Building.model_validate_json(json.dumps(doc))
 print("1. loaded :", b.id)
 
@@ -880,7 +880,9 @@ because `model_validate` is Python mode and Python mode expects the flat shape:
 import json, yaml
 from overture.schema.buildings import Building
 
-doc = yaml.safe_load(open("examples/buildings/building-polygon.yaml"))  # GeoJSON-shaped
+doc = yaml.safe_load(
+    open("reference/examples/buildings/building-polygon.yaml")
+)  # GeoJSON-shaped
 
 Building.model_validate(doc)
 # ValidationError: 3 validation errors for building
@@ -1161,7 +1163,7 @@ It depends which CLI, and the two answer differently.
 note that it even mangles the `//`, because the argument is parsed as a path:
 
 ```bash
-overture-schema validate https://raw.githubusercontent.com/OvertureMaps/schema/main/examples/buildings/building-polygon.yaml
+overture-schema validate https://raw.githubusercontent.com/OvertureMaps/schema/main/reference/examples/buildings/building-polygon.yaml
 ```
 
 ```
@@ -1171,7 +1173,7 @@ Error: 'https:/raw.githubusercontent.com/.../building-polygon.yaml' is not a fil
 The fix is the `-` argument, which reads stdin. Anything that can fetch bytes can feed it:
 
 ```bash
-curl -sSf https://raw.githubusercontent.com/OvertureMaps/schema/main/examples/buildings/building-polygon.yaml \
+curl -sSf https://raw.githubusercontent.com/OvertureMaps/schema/main/reference/examples/buildings/building-polygon.yaml \
   | overture-schema validate -
 ```
 
@@ -1270,17 +1272,17 @@ Accepts JSON, YAML, and GeoJSON. A single feature, a JSON array of features, or 
 `FeatureCollection` all work:
 
 ```bash
-overture-schema validate examples/buildings/building-polygon.yaml
+overture-schema validate reference/examples/buildings/building-polygon.yaml
 ```
 
 ```
-✓ Successfully validated examples/buildings/building-polygon.yaml
+✓ Successfully validated reference/examples/buildings/building-polygon.yaml
 ```
 
 Failures come back as a rendered table showing the offending value in context:
 
 ```bash
-overture-schema validate --show-field id counterexamples/buildings/negative-height.json
+overture-schema validate --show-field id reference/counterexamples/buildings/negative-height.json
 ```
 
 ```
