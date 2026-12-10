@@ -82,9 +82,12 @@ the dependent also delivers the dependency's fix
 A floor raised for any other reason, such as a change that needs something from a
 newer dependency version, is edited by hand.
 
-`--apply` raises every floor the cascade implies each time it runs, so a floor
-meant to stay lower is lowered after the last run. A floor on a dependency that
-takes a major bump cannot be lower: the version check fails (see
+To keep a floor lower than `--apply` writes it, or to drop it, edit it in a commit
+after the one holding the `--apply` output and its trailer (see
+[Cut a release](#cut-a-release)); a later `--apply` then leaves it alone. Without
+that trailer in the branch's history, the next `--apply` raises a lower floor again
+and stops on a removed one. A floor on a dependency that takes a major bump cannot
+stay lower: `--apply` leaves it, and the version check fails (see
 [Guardrails](#guardrails)).
 
 ### Tag scheme
@@ -188,25 +191,53 @@ changes that package, whether or not it bumps the version.
 ### Cut a release
 
 1. On a release branch, write the bumps into each released package's
-   `pyproject.toml`, then fold the fragments of every package into its
-   `CHANGELOG.md`, from the repo root:
+   `pyproject.toml` and commit them on their own, then fold the fragments of every
+   package into its `CHANGELOG.md`, from the repo root:
 
    ```bash
    uv run --script scripts/infer_versions.py --apply
    uv lock
+   git add packages/*/pyproject.toml uv.lock
+   git commit --signoff --trailer 'Versions-Inferred-By: scripts/infer_versions.py' \
+     -m 'chore(release): apply inferred versions'
+   git log -1 --format='%(trailers:key=Versions-Inferred-By)'  # prints the trailer
    make changelog [PACKAGE=<package>] [DATE=<yyyy-mm-dd>]
-   git add -A packages uv.lock
+   git add -A packages
    git commit --signoff -m 'chore(release): draft <version> changelogs'
    ```
 
    `--apply` writes the version the table infers for each bumped package and the
-   floors the cascade raises, and lowers neither. A version or floor raised by
-   hand stays, and every dependent of a raised version takes a bump at least the
-   size of the step from the last release to it. A version or floor lowered by
-   hand below the inferred one is raised again by the next run.
+   floors the cascade raises. A version or floor raised by hand stays, and every
+   dependent of a raised version takes a bump at least the size of the step from
+   the last release to it. Commit a hand raise before running `--apply`, so it
+   stays out of the commit below.
 
-   A shallow clone is deepened from `origin` until the release tags are
-   reachable; the script exits with an error when it cannot be.
+   A line an automated commit set last is derived again on each run: it comes down
+   when its fragment is reverted or reclassified, but not below what a person last
+   left there. `--apply` leaves alone a version or floor line that a hand edit
+   lowered after an automated commit set it, a removed floor included, even when a
+   later fragment calls for more, and the table's `Overrides` column names it. The
+   step from the last release to a version kept this way is the package's bump, so
+   a package held at its released version gives its dependents nothing to take.
+   Setting the line back to the value `--apply` wrote undoes the override.
+   Automated commits are the ones with the trailer
+   `Versions-Inferred-By: scripts/infer_versions.py`:
+
+   - Commit the `--apply` output with the trailer and nothing else in the commit,
+     since an edit made inside it counts as inferred. Make a hand edit in a later
+     commit without the trailer, and keep the two apart when rewriting history.
+   - Git reads a trailer only from the last paragraph of a message. A
+     `commit-msg` hook that appends its own paragraph, such as a sign-off added
+     after a blank line, pushes the trailer out, and the commit no longer counts.
+     `--signoff` adds to the same paragraph. When the `git log` command above
+     prints nothing, run `git commit --amend --no-verify`, which skips the hook,
+     and make the trailer part of the last paragraph.
+
+   History is read since the merge-base with `--base` (default: the nearer of
+   `origin/main` and `origin/vnext`, or `origin/$GITHUB_BASE_REF`). The base ref
+   and the history since the merge-base must be readable. A shallow clone is
+   deepened from `origin` until they are; `--apply` exits with an error when it
+   cannot be, and on a missing base in a complete clone.
 
    The target runs `uv run towncrier build --config pyproject.toml --dir
    packages/<package> --version <version> --yes` for each package with
@@ -257,9 +288,28 @@ read them next to the version bumps. A build consumes fragments, so a change tha
 lands on `main` afterward is handled by rebuilding, never by running the build
 again on top. Keep the build in the last commit of the branch,
 `chore(release): draft <version> changelogs`, so it can be dropped and redone.
-Hand edits go under it: after one, drop the drafted commit, commit the edit with
-the `uv.lock` that `uv lock` rewrites, then apply and rebuild as in steps 2 and 3
-below. An edit left on top is what the next drop removes.
+After a hand edit, drop the drafted commit as in step 1, commit the `uv.lock` that
+`uv lock` rewrites, then apply and rebuild as in steps 2 and 3 below, which puts
+the build last again. Reword a release note in its fragment on `main`: a commit
+that edits a drafted `CHANGELOG.md` conflicts with dropping the drafted commit.
+
+[`release-pr.yaml`](../.github/workflows/release-pr.yaml) runs these steps for
+`release/next` through
+[`release-pr.sh`](../.github/scripts/release-pr.sh): it drops the drafted commit
+wherever it sits (a hand commit pushed after it leaves it mid-branch), rebases, applies
+the inferred versions in a commit with the `Versions-Inferred-By` trailer, rebuilds the
+draft commit, pushes with a lease on the tip it read, and creates or edits the draft PR. A
+package held at its released version builds nothing and keeps its fragments
+(`make changelog SKIP_RELEASED=1`), and a package bumped only because a dependency was
+gets a fragment naming the floors it raised. The build runs the release branch's own
+`Makefile`, scripts and dependencies, so it runs in a job with no token that can write;
+a second job runs `main`'s copy of the script to push the result and edit the PR.
+`tests/test_release_pr.py` runs it against a throwaway origin. Squash-merge the PR it
+opens: each run that changes something adds a commit to the branch, and that history
+matters only while the PR is open. A rebuild whose only change is the date on the
+changelog headings is not pushed, so on the day you merge, run the workflow with `date`
+set to that day to restamp them (`gh workflow run release-pr.yaml -f date=<yyyy-mm-dd>`). A release note, the `overture-schema` section's
+included, changes through a fragment on `main`, which the next run builds in.
 
 1. Record the branch tip (`OLD`), drop the drafted commit and rebase onto the new
    `main`. Consumed fragments come back to `changelog.d/`, next to the ones `main`
@@ -269,14 +319,15 @@ below. An edit left on top is what the next drop removes.
    git rev-parse <release-branch>
    git fetch origin
    git switch <release-branch>
-   git switch -C <release-branch> HEAD~1
+   git rebase --onto <drafted-commit>~1 <drafted-commit>
    git rebase origin/main
    ```
 
 2. Reconcile the version table. For each package, compare
    `git log <package>-v<last-released>..origin/main -- packages/<package>` with its
    fragments. `uv run --script scripts/infer_versions.py --apply` writes the bump
-   the fragments imply for each package; then run `uv lock`. `--apply` also
+   the fragments imply for each package; run `uv lock`, and commit what changed
+   with the trailer, as in [Cut a release](#cut-a-release). `--apply` also
    cascades each bump to every dependent, transitively, at the highest class among
    a package's dependencies, its own fragments and a version raised by hand, and
    writes the floors each package raises in its `pyproject.toml`.
@@ -288,7 +339,7 @@ below. An edit left on top is what the next drop removes.
 
    ```bash
    make changelog [DATE=<yyyy-mm-dd>]
-   git add -A packages uv.lock
+   git add -A packages
    git commit --signoff -m "chore(release): draft <version> changelogs"
    ```
 

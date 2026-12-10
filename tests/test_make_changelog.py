@@ -24,7 +24,9 @@ def _package(root: Path, changelog: str, name: str = "pkg") -> None:
     (package / "CHANGELOG.md").write_text(changelog)
 
 
-def _make_changelog(root: Path) -> tuple[subprocess.CompletedProcess[str], str]:
+def _make_changelog(
+    root: Path, *variables: str
+) -> tuple[subprocess.CompletedProcess[str], str]:
     """Run the target in `root`; return its result and the `uv` calls it made."""
     stub = root / "bin" / "uv"
     stub.parent.mkdir()
@@ -34,11 +36,12 @@ def _make_changelog(root: Path) -> tuple[subprocess.CompletedProcess[str], str]:
     env = {
         k: v
         for k, v in os.environ.items()
-        if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "PACKAGE", "DATE")
+        if k
+        not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "PACKAGE", "DATE", "SKIP_RELEASED")
     }
     env["PATH"] = f"{stub.parent}{os.pathsep}{env['PATH']}"
     result = subprocess.run(
-        ["make", "-f", str(_MAKEFILE), "changelog"],
+        ["make", "-f", str(_MAKEFILE), "changelog", *variables],
         check=False,
         cwd=root,
         env=env,
@@ -85,3 +88,12 @@ def test_a_new_version_is_built(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert "towncrier build" in calls
     assert "--version 2.0.0" in calls
+
+
+def test_skip_released_leaves_a_released_package_unbuilt(tmp_path: Path) -> None:
+    """With `SKIP_RELEASED=1` a released section is a skip, even when it is the only one."""
+    _package(tmp_path, "## [2.0.0] - 2026-01-01\n")
+    result, calls = _make_changelog(tmp_path, "SKIP_RELEASED=1")
+    assert result.returncode == 0, result.stderr
+    assert "towncrier" not in calls
+    assert (tmp_path / "packages" / "pkg" / "changelog.d" / "1.misc.md").exists()
