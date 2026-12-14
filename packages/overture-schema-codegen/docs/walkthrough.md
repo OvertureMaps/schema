@@ -477,6 +477,13 @@ cluttering feature directories.
 `_nest_under_types` sorts feature directories by path length (descending) before
 checking containment, so the most specific match wins.
 
+After every type has a path, `_separate_colliding_pages` looks for types that share one,
+such as two classes called `Thing` in sibling file modules. Each moves into a directory
+named after its module (`types/a/thing.md`, `types/b/thing.md`). A model's module comes
+from its entry point, because a union model's own identity names the `typing` construct
+that holds it. If types still share a page afterwards, for example `HTTPUrl` and
+`HttpUrl` in one module, it raises `ValueError` naming them.
+
 `PydanticTypeSpec` entries (e.g. `HttpUrl`) bypass module mirroring and land at
 `pydantic/<source_module>/<slug>.md`, keeping the generated Pydantic reference set
 isolated from theme directories.

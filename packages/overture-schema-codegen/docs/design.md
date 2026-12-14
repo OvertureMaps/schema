@@ -231,6 +231,13 @@ models land in their module-derived directory. Supplementary types land at their
 module-derived path, with a `types/` segment inserted when they fall under a feature
 directory.
 
+Two types can map to the same path: the same class name in sibling file modules, which
+share an output directory. `_separate_colliding_pages` moves each into a directory named
+after its module (`types/a/thing.md`, `types/b/thing.md`) and raises `ValueError`,
+naming the types and their modules, if they still share a page. A type's path therefore
+depends on the other types in the schema: it moves when a second type of the same name
+appears.
+
 ### Link computation
 
 `LinkContext` carries the current output's path and the full `dict[TypeIdentity,

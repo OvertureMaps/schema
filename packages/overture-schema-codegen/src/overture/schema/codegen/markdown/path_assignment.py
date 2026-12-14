@@ -7,6 +7,10 @@ A file module does not contribute its own name to the directory, so two
 types with the same class name in sibling modules would get the same
 page. `build_placement_registry` gives each such type a directory named
 after its module, and fails if two types still share a page.
+
+A type's path therefore depends on the other types in the schema: a type
+keeps `types/thing.md` until a second `Thing` appears in a sibling module,
+and then both move into module directories (`types/a/thing.md`).
 """
 
 from collections.abc import Sequence
@@ -20,7 +24,11 @@ from ..extraction.specs import (
     SupplementarySpec,
     TypeIdentity,
 )
-from ..layout.module_layout import compute_output_dir, output_dir_for_entry_point
+from ..layout.module_layout import (
+    compute_output_dir,
+    entry_point_module,
+    output_dir_for_entry_point,
+)
 
 __all__ = [
     "GEOMETRIC_PAGE",
@@ -50,10 +58,15 @@ def build_placement_registry(
         numeric_names, geometry_names
     )
 
+    # Where each type is defined. A model's identity cannot say: a union's is
+    # the `typing` construct that holds it, so a model's module comes from its
+    # entry point.
+    modules: dict[TypeIdentity, str] = {}
     feature_dirs: set[PurePosixPath] = set()
     for spec in model_specs:
         spec_dir = output_dir_for_entry_point(spec.entry_point, schema_root)
         registry[spec.identity] = _md_path(spec_dir, spec.name)
+        modules[spec.identity] = entry_point_module(spec.entry_point or "")
         feature_dirs.add(spec_dir)
 
     for tid, supp_spec in all_specs.items():
@@ -63,6 +76,7 @@ def build_placement_registry(
             registry[tid] = _md_path(
                 PurePosixPath("pydantic") / supp_spec.source_module, tid.name
             )
+            modules[tid] = supp_spec.source_module
             continue
         source_module = getattr(supp_spec.source_type, "__module__", None)
         if source_module is None:
@@ -70,8 +84,9 @@ def build_placement_registry(
         output_dir = compute_output_dir(source_module, schema_root)
         output_dir = _nest_under_types(output_dir, feature_dirs)
         registry[tid] = _md_path(output_dir, tid.name)
+        modules[tid] = source_module
 
-    _separate_colliding_pages(registry)
+    _separate_colliding_pages(registry, modules)
     return registry
 
 
@@ -97,25 +112,32 @@ def _aggregate_page_entries(
     return entries
 
 
-def _separate_colliding_pages(registry: dict[TypeIdentity, PurePosixPath]) -> None:
+def _separate_colliding_pages(
+    registry: dict[TypeIdentity, PurePosixPath],
+    modules: dict[TypeIdentity, str],
+) -> None:
     """Give types that would share a page their own pages, in place.
 
     Two types collide when they map to the same path, for example two classes
     named `Thing` in sibling file modules of one package. Each type in a
     colliding group moves into a directory named after its source module
-    (`types/a/thing.md`, `types/b/thing.md`). Types that do not collide keep
-    their paths, so a schema without collisions renders as before. The
-    numeric and geometric aggregate pages are shared by design and are not
-    collisions.
+    (`types/a/thing.md`, `types/b/thing.md`). A type whose directory already
+    ends in its module's name, such as one defined in a package's
+    `__init__.py`, stays where it is. Types that do not collide keep their
+    paths, so a schema without collisions renders as before. The numeric and
+    geometric aggregate pages are shared by design and are not collisions.
 
     Raises ValueError, naming every type involved, when types still share a
-    page afterwards, for example two types with no distinguishing module.
+    page afterwards, for example two types with the same name in one module.
     """
     for path, identities in _group_by_path(registry).items():
         if len(identities) > 1:
             for tid in identities:
-                registry[tid] = path.parent / _module_leaf(tid) / path.name
+                leaf = _module_of(tid, modules).rsplit(".", 1)[-1]
+                if leaf != path.parent.name:
+                    registry[tid] = path.parent / leaf / path.name
 
+    # Moving can land two types on one page, or on a page that stayed put.
     still_shared = {
         path: identities
         for path, identities in _group_by_path(registry).items()
@@ -123,10 +145,18 @@ def _separate_colliding_pages(registry: dict[TypeIdentity, PurePosixPath]) -> No
     }
     if still_shared:
         details = "; ".join(
-            f"{path}: " + ", ".join(_describe(tid) for tid in identities)
+            f"{path}: "
+            + ", ".join(
+                f"{tid.name} (module {_module_of(tid, modules)})" for tid in identities
+            )
             for path, identities in sorted(still_shared.items())
         )
-        msg = f"Types would be written to the same page: {details}"
+        msg = (
+            f"Types would be written to the same page: {details}. Types with the "
+            "same name in different modules get separate pages, but not types in "
+            "one module whose names are the same once converted to snake_case "
+            "(`HTTPUrl` and `HttpUrl`). Rename one of them."
+        )
         raise ValueError(msg)
 
 
@@ -139,18 +169,13 @@ def _group_by_path(
         if path not in (NUMERIC_PAGE, GEOMETRIC_PAGE):
             groups.setdefault(path, []).append(tid)
     for identities in groups.values():
-        identities.sort(key=lambda tid: (tid.module, tid.name))
+        identities.sort(key=lambda tid: (tid.name, tid.module))
     return groups
 
 
-def _module_leaf(identity: TypeIdentity) -> str:
-    """Last component of the module that defines *identity*, or an empty string."""
-    return identity.module.rsplit(".", 1)[-1]
-
-
-def _describe(identity: TypeIdentity) -> str:
-    """Name a type with its module, for error messages."""
-    return f"{identity.name} (module {identity.module or 'unknown'})"
+def _module_of(identity: TypeIdentity, modules: dict[TypeIdentity, str]) -> str:
+    """Return the module that defines *identity*, as recorded when it was placed."""
+    return modules.get(identity) or identity.module
 
 
 def _nest_under_types(
