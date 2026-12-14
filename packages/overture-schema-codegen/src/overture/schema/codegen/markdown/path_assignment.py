@@ -2,6 +2,11 @@
 
 Uses module-mirrored output directories: output paths derive from
 the source Python module path relative to schema_root.
+
+A file module does not contribute its own name to the directory, so two
+types with the same class name in sibling modules would get the same
+page. `build_placement_registry` gives each such type a directory named
+after its module, and fails if two types still share a page.
 """
 
 from collections.abc import Sequence
@@ -66,6 +71,7 @@ def build_placement_registry(
         output_dir = _nest_under_types(output_dir, feature_dirs)
         registry[tid] = _md_path(output_dir, tid.name)
 
+    _separate_colliding_pages(registry)
     return registry
 
 
@@ -89,6 +95,62 @@ def _aggregate_page_entries(
     )
     entries.update(dict.fromkeys(geometry_names, GEOMETRIC_PAGE))
     return entries
+
+
+def _separate_colliding_pages(registry: dict[TypeIdentity, PurePosixPath]) -> None:
+    """Give types that would share a page their own pages, in place.
+
+    Two types collide when they map to the same path, for example two classes
+    named `Thing` in sibling file modules of one package. Each type in a
+    colliding group moves into a directory named after its source module
+    (`types/a/thing.md`, `types/b/thing.md`). Types that do not collide keep
+    their paths, so a schema without collisions renders as before. The
+    numeric and geometric aggregate pages are shared by design and are not
+    collisions.
+
+    Raises ValueError, naming every type involved, when types still share a
+    page afterwards, for example two types with no distinguishing module.
+    """
+    for path, identities in _group_by_path(registry).items():
+        if len(identities) > 1:
+            for tid in identities:
+                registry[tid] = path.parent / _module_leaf(tid) / path.name
+
+    still_shared = {
+        path: identities
+        for path, identities in _group_by_path(registry).items()
+        if len(identities) > 1
+    }
+    if still_shared:
+        details = "; ".join(
+            f"{path}: " + ", ".join(_describe(tid) for tid in identities)
+            for path, identities in sorted(still_shared.items())
+        )
+        msg = f"Types would be written to the same page: {details}"
+        raise ValueError(msg)
+
+
+def _group_by_path(
+    registry: dict[TypeIdentity, PurePosixPath],
+) -> dict[PurePosixPath, list[TypeIdentity]]:
+    """Group types by output path, leaving out the shared aggregate pages."""
+    groups: dict[PurePosixPath, list[TypeIdentity]] = {}
+    for tid, path in registry.items():
+        if path not in (NUMERIC_PAGE, GEOMETRIC_PAGE):
+            groups.setdefault(path, []).append(tid)
+    for identities in groups.values():
+        identities.sort(key=lambda tid: (tid.module, tid.name))
+    return groups
+
+
+def _module_leaf(identity: TypeIdentity) -> str:
+    """Last component of the module that defines *identity*, or an empty string."""
+    return identity.module.rsplit(".", 1)[-1]
+
+
+def _describe(identity: TypeIdentity) -> str:
+    """Name a type with its module, for error messages."""
+    return f"{identity.name} (module {identity.module or 'unknown'})"
 
 
 def _nest_under_types(

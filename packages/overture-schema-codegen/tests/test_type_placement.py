@@ -1,7 +1,11 @@
 """Tests for type placement module."""
 
+import sys
+import types
 from pathlib import PurePosixPath
+from typing import Any
 
+import pytest
 from codegen_test_support import (
     EMAIL_STR_SPEC,
     HTTP_URL_SPEC,
@@ -9,8 +13,9 @@ from codegen_test_support import (
     flat_specs_from_discovery,
     lookup_by_name,
     make_union_spec,
+    spec_for_model,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, create_model
 
 import overture.schema.system.geometric as _system_geometric
 import overture.schema.system.numeric as _system_numeric
@@ -32,6 +37,7 @@ from overture.schema.codegen.markdown.path_assignment import (
     build_placement_registry,
 )
 from overture.schema.codegen.markdown.pipeline import (
+    generate_markdown_pages,
     partition_numeric_and_geometry_types,
 )
 
@@ -232,3 +238,143 @@ class TestPydanticTypePlacement:
         assert lookup_by_name(registry, "EmailStr") == PurePosixPath(
             "pydantic/networks/email_str.md"
         )
+
+
+_COLLIDE = "overture.schema.collide"
+
+
+def _register_module(monkeypatch: pytest.MonkeyPatch, leaf: str) -> str:
+    """Register an empty file module under the collision package and return its name."""
+    name = f"{_COLLIDE}.{leaf}"
+    monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    return name
+
+
+def _model_using(
+    module: str, model_name: str, **field_types: type[BaseModel]
+) -> tuple[type[BaseModel], str]:
+    """Create a model in *module* with a field per *field_types*, plus its entry point."""
+    fields: dict[str, Any] = {
+        name: (field_type, ...) for name, field_type in field_types.items()
+    }
+    model = create_model(model_name, __module__=module, **fields)
+    return model, f"{module}:{model_name}"
+
+
+def _thing(module: str, field: str) -> type[BaseModel]:
+    """Create a class named `Thing` in *module* with a single int field."""
+    fields: dict[str, Any] = {field: (int, ...)}
+    return create_model("Thing", __module__=module, **fields)
+
+
+class TestSameNamedTypesInSiblingModules:
+    """Two types with one class name in sibling file modules get separate pages."""
+
+    @pytest.fixture
+    def specs(self, monkeypatch: pytest.MonkeyPatch) -> tuple[RecordSpec, RecordSpec]:
+        a, b = (_register_module(monkeypatch, leaf) for leaf in ("a", "b"))
+        only_a = create_model("OnlyA", __module__=a, extra=(int, ...))
+        model_a, entry_a = _model_using(
+            a, "ModelA", thing=_thing(a, "one"), only_a=only_a
+        )
+        model_b, entry_b = _model_using(b, "ModelB", thing=_thing(b, "two"))
+        return (
+            spec_for_model(model_a, entry_point=entry_a),
+            spec_for_model(model_b, entry_point=entry_b),
+        )
+
+    def test_each_type_gets_its_own_page(
+        self, specs: tuple[RecordSpec, RecordSpec]
+    ) -> None:
+        registry, _ = _build_registry(list(specs))
+
+        things = sorted(path for tid, path in registry.items() if tid.name == "Thing")
+        assert things == [
+            PurePosixPath("collide/types/a/thing.md"),
+            PurePosixPath("collide/types/b/thing.md"),
+        ]
+
+    def test_types_that_do_not_collide_keep_their_paths(
+        self, specs: tuple[RecordSpec, RecordSpec]
+    ) -> None:
+        registry, _ = _build_registry(list(specs))
+
+        assert lookup_by_name(registry, "ModelA") == PurePosixPath("collide/model_a.md")
+        assert lookup_by_name(registry, "OnlyA") == PurePosixPath(
+            "collide/types/only_a.md"
+        )
+
+    def test_rendered_pages_have_their_own_fields_and_links(
+        self, specs: tuple[RecordSpec, RecordSpec]
+    ) -> None:
+        pages = {
+            page.path: page.content
+            for page in generate_markdown_pages(list(specs), _SCHEMA_ROOT)
+        }
+
+        thing_a = pages[PurePosixPath("collide/types/a/thing.md")]
+        thing_b = pages[PurePosixPath("collide/types/b/thing.md")]
+        assert "`one`" in thing_a
+        assert "`two`" not in thing_a
+        assert "`two`" in thing_b
+        assert "`one`" not in thing_b
+        assert "ModelA" in thing_a
+        assert "ModelB" not in thing_a
+        assert "ModelB" in thing_b
+        assert "(types/a/thing.md)" in pages[PurePosixPath("collide/model_a.md")]
+        assert "(types/b/thing.md)" in pages[PurePosixPath("collide/model_b.md")]
+
+    def test_every_page_is_written_once(
+        self, specs: tuple[RecordSpec, RecordSpec]
+    ) -> None:
+        paths = [
+            page.path for page in generate_markdown_pages(list(specs), _SCHEMA_ROOT)
+        ]
+
+        assert len(paths) == len(set(paths))
+
+
+class TestSameNamedModelsInSiblingModules:
+    """Two models with one class name in sibling file modules get separate pages."""
+
+    def test_each_model_gets_its_own_page(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        a, b = (_register_module(monkeypatch, leaf) for leaf in ("a", "b"))
+        specs = [
+            spec_for_model(
+                create_model("Place", __module__=module, value=(int, ...)),
+                entry_point=f"{module}:Place",
+            )
+            for module in (a, b)
+        ]
+
+        registry, _ = _build_registry(specs)
+
+        assert sorted(registry.values())[:2] == [
+            PurePosixPath("collide/a/place.md"),
+            PurePosixPath("collide/b/place.md"),
+        ]
+
+
+class TestCollisionThatCannotBeSeparated:
+    """Types that share a name and a module cannot get separate pages."""
+
+    def test_error_names_both_types_and_the_module(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        a = _register_module(monkeypatch, "a")
+        b = _register_module(monkeypatch, "b")
+        model_one, entry_one = _model_using(a, "ModelOne", thing=_thing(a, "one"))
+        model_two, entry_two = _model_using(b, "ModelTwo", thing=_thing(a, "two"))
+        specs = [
+            spec_for_model(model_one, entry_point=entry_one),
+            spec_for_model(model_two, entry_point=entry_two),
+        ]
+
+        with pytest.raises(ValueError, match="same page") as raised:
+            _build_registry(specs)
+
+        message = str(raised.value)
+        assert message.count("Thing (module overture.schema.collide.a)") == 2
+        assert "collide/types/a/thing.md" in message
