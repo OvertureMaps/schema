@@ -25,6 +25,7 @@ from overture.schema.codegen.pyspark._render_common import (
     field_check_rows,
     jinja_env,
     model_check_rows,
+    sanitize_field_name,
     schema_const_name,
 )
 from overture.schema.codegen.pyspark.check_builder import build_checks
@@ -1944,3 +1945,38 @@ class TestLiteralAlternativesRendering:
         assert "except_literals" in source
         # check_required is not wrapped: it is not threaded with allow_literals.
         assert 'except_literals(F.col("data_url"), check_required(' not in source
+
+
+class TestSanitizeFieldName:
+    """`sanitize_field_name` turns a wire name or field path into an identifier fragment."""
+
+    @pytest.mark.parametrize(
+        ("field", "expected"),
+        [
+            ("names.common{key}", "names_common_key"),
+            ("sources[].dataset", "sources_dataset"),
+            ("height_range", "height_range"),
+            ("__leading_and_trailing__", "leading_and_trailing"),
+        ],
+    )
+    def test_path_punctuation_is_unchanged(self, field: str, expected: str) -> None:
+        assert sanitize_field_name(field) == expected
+
+    @pytest.mark.parametrize(
+        ("field", "expected"),
+        [
+            ("@spider", "spider"),
+            ("addr:country", "addr_country"),
+            ("height:range", "height_range"),
+            ("brand:wikidata", "brand_wikidata"),
+            ("a-b c/d", "a_b_c_d"),
+        ],
+    )
+    def test_characters_that_are_not_identifier_characters(
+        self, field: str, expected: str
+    ) -> None:
+        assert sanitize_field_name(field) == expected
+
+    @pytest.mark.parametrize("field", ["@spider", "addr:country", "a-b c/d", "x{k}[]"])
+    def test_result_can_be_part_of_a_function_name(self, field: str) -> None:
+        assert f"_{sanitize_field_name(field)}_check".isidentifier()

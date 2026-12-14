@@ -1,25 +1,71 @@
 """End-to-end generation tests: verify generated modules match hand-written references."""
 
 import ast
+import re
 from pathlib import Path
 from typing import Annotated, Literal
 
 import pytest
 from annotated_types import Ge
 from codegen_test_support import discover_feature
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from overture.schema.codegen.cli import _generate_pyspark
 from overture.schema.codegen.extraction.model_extraction import extract_model
 from overture.schema.codegen.pyspark.pipeline import (
     GeneratedModule,
     generate_pyspark_module,
+    generate_pyspark_modules,
 )
 
 
 class SimpleModel(BaseModel):
     subtype: Literal["a", "b"]
     score: Annotated[float, Ge(0.0)] | None = None
+
+
+class WireNamed(BaseModel):
+    """Fields whose wire names are not Python identifiers, two of which clash."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    at_x: str = Field(alias="@x")
+    colon: str = Field(alias="a:b")
+    underscore: str = Field(alias="a_b")
+
+
+class TestWireNamesThatAreNotIdentifiers:
+    """Aliases such as `@x` and `a:b` generate modules that compile."""
+
+    @pytest.fixture
+    def generated(self) -> GeneratedModule:
+        spec = extract_model(WireNamed, entry_point="overture.schema.wire:WireNamed")
+        return generate_pyspark_modules([spec]).source[0]
+
+    def test_module_compiles(self, generated: GeneratedModule) -> None:
+        compile(generated.content, str(generated.path), "exec")
+
+    def test_each_field_has_its_own_check_function(
+        self, generated: GeneratedModule
+    ) -> None:
+        names = [
+            node.name
+            for node in ast.parse(generated.content).body
+            if isinstance(node, ast.FunctionDef)
+            and re.fullmatch(r"_.+_check(_\d+)?", node.name)
+        ]
+        assert sorted(names) == ["_a_b_check", "_a_b_check_1", "_x_check"]
+
+    def test_checks_keep_the_wire_names(self, generated: GeneratedModule) -> None:
+        for wire_name in ("@x", "a:b", "a_b"):
+            assert f"field='{wire_name}'" in generated.content
+            assert f'F.col("{wire_name}")' in generated.content
+
+    def test_test_module_compiles(self) -> None:
+        spec = extract_model(WireNamed, entry_point="overture.schema.wire:WireNamed")
+
+        for module in generate_pyspark_modules([spec]).test:
+            compile(module.content, str(module.path), "exec")
 
 
 class TestDivisionAreaGeneration:

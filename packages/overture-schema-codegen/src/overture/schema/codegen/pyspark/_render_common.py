@@ -173,14 +173,20 @@ def check_name(function: str, override: str | None = None) -> str:
     return function.removeprefix(_CHECK_PREFIX)
 
 
-# Collapses runs of path punctuation (`.`, `[`, `]`, `{`, `}`, `_`) to a
-# single `_` for identifier sanitization (e.g. `names.common{key}` ->
-# `names_common_key`).
-_PATH_SEPARATOR_RUN = re.compile(r"[.\[\]{}_]+")
+# Collapses runs of `_` and of every character that cannot appear in a Python
+# identifier to a single `_` for identifier sanitization. That covers the path
+# punctuation (`.`, `[`, `]`, `{`, `}`) and any other character a wire name can
+# carry (e.g. `names.common{key}` -> `names_common_key`, `addr:country` ->
+# `addr_country`, `@spider` -> `spider`).
+_PATH_SEPARATOR_RUN = re.compile(r"[\W_]+")
 
 
 def sanitize_field_name(field: str) -> str:
-    """Convert an encoded field-path string to a valid Python identifier fragment."""
+    """Convert an encoded field-path string to a valid Python identifier fragment.
+
+    Distinct names can sanitize to the same fragment (`a:b` and `a_b`), so a
+    caller that needs unique identifiers must disambiguate the results.
+    """
     return _PATH_SEPARATOR_RUN.sub("_", field).strip("_")
 
 
