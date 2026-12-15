@@ -232,15 +232,18 @@ a directory for every component of their module, file module included, with a `t
 segment inserted when they fall under a feature directory: `BuildingClass`, defined in
 `overture.schema.buildings.building`, is at `buildings/types/building/building_class.md`.
 Types with the same class name in sibling file modules therefore get separate pages, and
-a type's path depends only on its module and name, not on the other types being
-documented.
+adding a type to the documented set never moves another type. The `types/` segment is the
+one dependency on what else is installed: it goes after the nearest model package, so a
+type's path also depends on which model packages exist.
 
-A leading `_` is dropped from every directory name (`_common` becomes `common`), because
-Docusaurus does not build pages under `_`-prefixed directories. `build_placement_registry`
-raises `ValueError` if two types or models would still share a page, naming each model's
-entry point and each type's module: two models with one class name in sibling file
-modules, two types whose names are the same once converted to snake_case, or `_x` next
-to `x`.
+Leading underscores are dropped from every directory name and from page names (`_common`
+becomes `common`), because Docusaurus does not build `_`-prefixed directories or files.
+`build_placement_registry` raises `ValueError` if two types or models would still share a
+page, naming each model's entry point and each type's module: two models with one class
+name in sibling file modules, two types whose names are the same once converted to
+snake_case, two names that differ only in leading underscores (`_common.thing` and
+`common.thing`, or classes `_Thing` and `Thing`), or a type placed on the numeric or
+geometric aggregate page. A type with no `__module__` also raises.
 
 ### Link computation
 

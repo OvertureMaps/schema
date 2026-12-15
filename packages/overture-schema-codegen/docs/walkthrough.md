@@ -470,7 +470,7 @@ extension.
 
 Supplementary specs get a directory for every component of `source_type.__module__`,
 file module included (`_module_dir`), so a type's page says where it is defined
-whatever else is being documented. When a supplementary type's output directory falls
+whatever other types are being documented. When a supplementary type's output directory falls
 under a feature directory,
 `_nest_under_types` inserts a `types/` segment. Without this insertion, an enum defined
 in `overture.schema.buildings.building` would land in `buildings/building/`, next to
@@ -480,12 +480,18 @@ preventing supplementary type pages from cluttering feature directories.
 `_nest_under_types` sorts feature directories by path length (descending) before
 checking containment, so the most specific match wins.
 
-`_publishable` drops a leading `_` from every directory name (`_common` becomes
-`common`), because Docusaurus does not build pages under `_`-prefixed directories.
+Because `_nest_under_types` looks at the feature directories, a type's path also
+depends on which model packages exist: a model package at `overture.schema.c.sub` moves
+`c/types/sub/leaf/thing.md` to `c/sub/types/leaf/thing.md`.
+
+`_publishable` drops leading underscores from every directory name (`_common` becomes
+`common`), and `_md_path` from the page name, because Docusaurus does not build
+`_`-prefixed directories or files.
 
 After every type has a path, `_reject_shared_pages` raises `ValueError` if two share one:
 two models with one class name in sibling file modules, two types whose names are the
-same in snake_case (`HTTPUrl` and `HttpUrl`), or `_x` next to `x`. It names a model by
+same in snake_case (`HTTPUrl` and `HttpUrl`), two names that differ only in leading
+underscores (`_x.thing` and `x.thing`), or a type placed on an aggregate page. It names a model by
 its entry point, because a union model's own identity names the `typing` construct that
 holds it, and a type by its module. Nothing is moved to resolve a collision.
 

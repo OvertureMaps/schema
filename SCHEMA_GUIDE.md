@@ -780,10 +780,10 @@ prose constraint descriptions, cross-page links, and validated examples:
 ```
 schema-docs/buildings/building.md
 schema-docs/buildings/building_part.md
-schema-docs/buildings/types/building_class.md
-schema-docs/buildings/types/roof_shape.md
-schema-docs/common/names.md
-schema-docs/common/sources.md
+schema-docs/buildings/types/building/building_class.md
+schema-docs/buildings/types/common/roof_shape.md
+schema-docs/common/names/names.md
+schema-docs/common/sources/sources.md
 schema-docs/system/numeric.md
 ...
 ```

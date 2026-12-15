@@ -24,6 +24,7 @@ from overture.schema.codegen.extraction.specs import (
     AnnotatedField,
     FieldSpec,
     ModelSpec,
+    NewTypeSpec,
     RecordSpec,
     SupplementarySpec,
     TypeIdentity,
@@ -41,6 +42,8 @@ from overture.schema.codegen.markdown.pipeline import (
     generate_markdown_pages,
     partition_numeric_and_geometry_types,
 )
+from overture.schema.codegen.spec_discovery import extract_model_spec
+from overture.schema.system.discovery import discover_models
 
 _NUMERIC_NAMES, _GEOMETRY_NAMES = partition_numeric_and_geometry_types(
     _system_numeric, _system_geometric
@@ -107,20 +110,6 @@ class TestBuildPlacementRegistry:
         names = {tid.name for tid in registry}
         if "Names" in names:
             assert str(lookup_by_name(registry, "Names")).startswith("common/")
-
-    def test_no_duplicate_paths(self) -> None:
-        """No two individual types share an output path."""
-        specs = flat_specs_from_discovery()
-        registry, _ = _build_registry(specs)
-
-        aggregate_pages = {
-            PurePosixPath("system/numeric.md"),
-            PurePosixPath("system/geometric.md"),
-        }
-        individual = [p for p in registry.values() if p not in aggregate_pages]
-        assert len(individual) == len(set(individual)), (
-            "Duplicate output paths detected"
-        )
 
     def test_aggregate_pages_under_system(self) -> None:
         """Numeric and geometry aggregate pages sit directly under system/."""
@@ -326,9 +315,27 @@ class TestTypePathsIncludeTheirModule:
         alone, _ = _build_registry(specs[:1])
         together, _ = _build_registry(specs)
 
-        assert {tid: alone[tid] for tid in alone} == {
-            tid: together[tid] for tid in alone
-        }
+        assert alone == {tid: together[tid] for tid in alone}
+
+    def test_a_model_package_decides_where_types_nest(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """`types/` goes after the nearest model package, so adding one moves types."""
+        feature = _register_module(monkeypatch, "m")
+        leaf = _register_module(monkeypatch, "sub.leaf")
+        sub = _register_module(monkeypatch, "sub", package=True)
+        spec = _model_spec(feature, "ModelM", thing=_make_class(leaf, "Thing", one=int))
+        other = _model_spec(sub, "ModelS", one=int)
+
+        alone, _ = _build_registry([spec])
+        together, _ = _build_registry([spec, other])
+
+        assert lookup_by_name(alone, "Thing") == PurePosixPath(
+            "collide/types/sub/leaf/thing.md"
+        )
+        assert lookup_by_name(together, "Thing") == PurePosixPath(
+            "collide/sub/types/leaf/thing.md"
+        )
 
     def test_rendered_pages_have_their_own_fields_and_links(
         self, specs: list[RecordSpec]
@@ -470,6 +477,45 @@ class TestLeadingUnderscores:
 
         assert "module overture.schema.collide._common" in str(raised.value)
         assert "module overture.schema.collide.common" in str(raised.value)
+        assert "Leading underscores are dropped" in str(raised.value)
+
+    def test_private_class_name_becomes_a_plain_page_name(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        a = _register_module(monkeypatch, "a")
+        spec = _model_spec(a, "ModelA", thing=_make_class(a, "_Hidden", one=int))
+
+        registry, _ = _build_registry([spec])
+
+        assert lookup_by_name(registry, "_Hidden") == PurePosixPath(
+            "collide/types/a/hidden.md"
+        )
+
+    def test_class_names_that_meet_once_stripped_fail(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        a = _register_module(monkeypatch, "a")
+        spec = _model_spec(
+            a,
+            "ModelA",
+            first=_make_class(a, "_Thing", one=int),
+            second=_make_class(a, "Thing", two=int),
+        )
+
+        with pytest.raises(ValueError, match="same page") as raised:
+            _build_registry([spec])
+
+        assert "Leading underscores are dropped" in str(raised.value)
+        assert "snake_case" in str(raised.value)
+
+    def test_class_named_only_with_underscores_fails(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        a = _register_module(monkeypatch, "a")
+        spec = _model_spec(a, "ModelA", thing=_make_class(a, "_", one=int))
+
+        with pytest.raises(ValueError, match="page would have no name"):
+            _build_registry([spec])
 
     def test_model_in_a_private_package_and_its_types(
         self, monkeypatch: pytest.MonkeyPatch
@@ -545,6 +591,31 @@ class TestSameNamedModels:
 class TestTypesThatCannotHaveTheirOwnPage:
     """Types that would still share a page fail generation, naming each one."""
 
+    @pytest.mark.parametrize("name", ["Numeric", "Geometric"])
+    def test_a_type_on_an_aggregate_page(
+        self, monkeypatch: pytest.MonkeyPatch, name: str
+    ) -> None:
+        """Only the aggregated types share `system/numeric.md` and `geometric.md`."""
+        system = _make_class("overture.schema.system", name, one=int)
+        spec = _model_spec(_register_module(monkeypatch, "a"), "ModelA", thing=system)
+
+        with pytest.raises(ValueError, match="same page") as raised:
+            _build_registry([spec])
+
+        assert f"system/{name.lower()}.md" in str(raised.value)
+        assert f"{name} (module overture.schema.system)" in str(raised.value)
+        assert "aggregate page" in str(raised.value)
+
+    def test_a_type_without_a_module(self) -> None:
+        orphan = NewTypeSpec(
+            name="Orphan", description=None, shape=STR_TYPE, source_type=object()
+        )
+
+        with pytest.raises(ValueError, match="Cannot place Orphan"):
+            build_placement_registry(
+                [], {orphan.identity: orphan}, [], [], _SCHEMA_ROOT
+            )
+
     def test_same_name_in_one_module(self, monkeypatch: pytest.MonkeyPatch) -> None:
         a = _register_module(monkeypatch, "a")
         b = _register_module(monkeypatch, "b")
@@ -561,6 +632,7 @@ class TestTypesThatCannotHaveTheirOwnPage:
         assert "collide/types/a/thing.md" in message
         assert "Rename one of them" in message
         assert "snake_case" not in message
+        assert "underscore" not in message
 
     def test_names_that_are_the_same_in_snake_case(
         self, monkeypatch: pytest.MonkeyPatch
@@ -600,8 +672,7 @@ class TestTypesThatCannotHaveTheirOwnPage:
         ]
 
 
-# Model pages of the theme packages on `main` before #903: type pages moved,
-# these did not.
+# Model pages of the theme packages, unchanged by the type placement rule.
 _THEME_MODEL_PAGES = [
     "addresses/address.md",
     "base/bathymetry.md",
@@ -617,13 +688,18 @@ _THEME_MODEL_PAGES = [
     "divisions/division_boundary.md",
     "places/place.md",
     "transportation/connector.md",
+    "transportation/segment.md",
 ]
 
 
 @pytest.fixture(scope="module")
 def placed() -> tuple[dict[TypeIdentity, PurePosixPath], list[ModelSpec]]:
     """The placement of every discovered theme model and the types it uses."""
-    specs: list[ModelSpec] = list(flat_specs_from_discovery())
+    specs = [
+        spec
+        for key, cls in discover_models().items()
+        if (spec := extract_model_spec(key, cls)) is not None
+    ]
     registry, _ = _build_registry(specs)
     return registry, specs
 
@@ -641,12 +717,13 @@ class TestThemePlacement:
     def test_every_page_has_one_type(
         self, placed: tuple[dict[TypeIdentity, PurePosixPath], list[ModelSpec]]
     ) -> None:
-        registry, _ = placed
+        registry, specs = placed
         pages = [
             p for p in registry.values() if p not in (NUMERIC_PAGE, GEOMETRIC_PAGE)
         ]
 
         assert len(pages) == len(set(pages))
+        assert all(spec.identity in registry for spec in specs)
 
     def test_no_directory_starts_with_an_underscore(
         self, placed: tuple[dict[TypeIdentity, PurePosixPath], list[ModelSpec]]
