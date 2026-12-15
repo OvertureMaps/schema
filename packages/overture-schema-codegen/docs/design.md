@@ -226,17 +226,21 @@ registry lookups remain stable when two distinct types share a name.
 
 Output paths derive from the source Python module path relative to a computed schema
 root (`compute_schema_root()` finds the longest common prefix of all entry point module
-paths). `compute_output_dir()` maps a Python module to an output directory. Feature
-models land in their module-derived directory. Supplementary types land at their own
-module-derived path, with a `types/` segment inserted when they fall under a feature
-directory.
+paths). Feature models land in the directory of their entry point's package
+(`compute_output_dir()`, where a file module adds no level). Supplementary types land in
+a directory for every component of their module, file module included, with a `types/`
+segment inserted when they fall under a feature directory: `BuildingClass`, defined in
+`overture.schema.buildings.building`, is at `buildings/types/building/building_class.md`.
+Types with the same class name in sibling file modules therefore get separate pages, and
+a type's path depends only on its module and name, not on the other types being
+documented.
 
-Two types can map to the same path: the same class name in sibling file modules, which
-share an output directory. `_separate_colliding_pages` moves each into a directory named
-after its module (`types/a/thing.md`, `types/b/thing.md`) and raises `ValueError`,
-naming the types and their modules, if they still share a page. A type's path therefore
-depends on the other types in the schema: it moves when a second type of the same name
-appears.
+A leading `_` is dropped from every directory name (`_common` becomes `common`), because
+Docusaurus does not build pages under `_`-prefixed directories. `build_placement_registry`
+raises `ValueError` if two types or models would still share a page, naming each model's
+entry point and each type's module: two models with one class name in sibling file
+modules, two types whose names are the same once converted to snake_case, or `_x` next
+to `x`.
 
 ### Link computation
 

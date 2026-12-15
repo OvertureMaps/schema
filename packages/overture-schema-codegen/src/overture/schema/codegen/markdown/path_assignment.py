@@ -3,14 +3,15 @@
 Uses module-mirrored output directories: output paths derive from
 the source Python module path relative to schema_root.
 
-A file module does not contribute its own name to the directory, so two
-types with the same class name in sibling modules would get the same
-page. `build_placement_registry` gives each such type a directory named
-after its module, and fails if two types still share a page.
+A model's page goes in the directory of its entry point's package (a file
+module does not add a level). A type's page goes in a directory for its whole
+module, so types with the same class name in sibling file modules get separate
+pages (`types/a/thing.md` and `types/b/thing.md`), and a type's path depends
+only on its module and name, not on the other types being documented.
 
-A type's path therefore depends on the other types in the schema: a type
-keeps `types/thing.md` until a second `Thing` appears in a sibling module,
-and then both move into module directories (`types/a/thing.md`).
+A leading `_` is dropped from every directory name (`_common` becomes
+`common`), because Docusaurus does not build pages under `_`-prefixed
+directories. Generation fails if two types or models would still share a page.
 """
 
 from collections.abc import Sequence
@@ -25,8 +26,8 @@ from ..extraction.specs import (
     TypeIdentity,
 )
 from ..layout.module_layout import (
-    compute_output_dir,
-    entry_point_module,
+    OUTPUT_ROOT,
+    module_relpath,
     output_dir_for_entry_point,
 )
 
@@ -53,20 +54,25 @@ def build_placement_registry(
 
     Uses module-mirrored output directories: output paths derive from
     the source Python module path relative to schema_root.
+
+    Raises ValueError, naming each model's entry point and each type's
+    module, when two of them would be written to the same page.
     """
     registry: dict[TypeIdentity, PurePosixPath] = _aggregate_page_entries(
         numeric_names, geometry_names
     )
 
-    # Where each type is defined. A model's identity cannot say: a union's is
-    # the `typing` construct that holds it, so a model's module comes from its
-    # entry point.
-    modules: dict[TypeIdentity, str] = {}
+    # What each page is for, as error messages name it: a model by its entry
+    # point (a union model's identity is the `typing` construct that holds
+    # it), a type by its module.
+    sources: dict[TypeIdentity, str] = {}
     feature_dirs: set[PurePosixPath] = set()
     for spec in model_specs:
-        spec_dir = output_dir_for_entry_point(spec.entry_point, schema_root)
+        spec_dir = _publishable(
+            output_dir_for_entry_point(spec.entry_point, schema_root), spec.name
+        )
         registry[spec.identity] = _md_path(spec_dir, spec.name)
-        modules[spec.identity] = entry_point_module(spec.entry_point or "")
+        sources[spec.identity] = f"model {spec.entry_point}"
         feature_dirs.add(spec_dir)
 
     for tid, supp_spec in all_specs.items():
@@ -76,17 +82,17 @@ def build_placement_registry(
             registry[tid] = _md_path(
                 PurePosixPath("pydantic") / supp_spec.source_module, tid.name
             )
-            modules[tid] = supp_spec.source_module
+            sources[tid] = f"module {supp_spec.source_module}"
             continue
         source_module = getattr(supp_spec.source_type, "__module__", None)
         if source_module is None:
             continue
-        output_dir = compute_output_dir(source_module, schema_root)
+        output_dir = _publishable(_module_dir(source_module, schema_root), tid.name)
         output_dir = _nest_under_types(output_dir, feature_dirs)
         registry[tid] = _md_path(output_dir, tid.name)
-        modules[tid] = source_module
+        sources[tid] = f"module {source_module}"
 
-    _separate_colliding_pages(registry, modules)
+    _reject_shared_pages(registry, sources)
     return registry
 
 
@@ -112,70 +118,68 @@ def _aggregate_page_entries(
     return entries
 
 
-def _separate_colliding_pages(
-    registry: dict[TypeIdentity, PurePosixPath],
-    modules: dict[TypeIdentity, str],
-) -> None:
-    """Give types that would share a page their own pages, in place.
+def _module_dir(module: str, schema_root: str) -> PurePosixPath:
+    """Return the directory for every dotted component of *module*.
 
-    Two types collide when they map to the same path, for example two classes
-    named `Thing` in sibling file modules of one package. Each type in a
-    colliding group moves into a directory named after its source module
-    (`types/a/thing.md`, `types/b/thing.md`). A type whose directory already
-    ends in its module's name, such as one defined in a package's
-    `__init__.py`, stays where it is. Types that do not collide keep their
-    paths, so a schema without collisions renders as before. The numeric and
-    geometric aggregate pages are shared by design and are not collisions.
-
-    Raises ValueError, naming every type involved, when types still share a
-    page afterwards, for example two types with the same name in one module.
+    Unlike `compute_output_dir`, a file module keeps its own name, so the
+    directory says where a type is defined whatever else is being documented.
     """
-    for path, identities in _group_by_path(registry).items():
-        if len(identities) > 1:
-            for tid in identities:
-                leaf = _module_of(tid, modules).rsplit(".", 1)[-1]
-                if leaf != path.parent.name:
-                    registry[tid] = path.parent / leaf / path.name
-
-    # Moving can land two types on one page, or on a page that stayed put.
-    still_shared = {
-        path: identities
-        for path, identities in _group_by_path(registry).items()
-        if len(identities) > 1
-    }
-    if still_shared:
-        details = "; ".join(
-            f"{path}: "
-            + ", ".join(
-                f"{tid.name} (module {_module_of(tid, modules)})" for tid in identities
-            )
-            for path, identities in sorted(still_shared.items())
-        )
-        msg = (
-            f"Types would be written to the same page: {details}. Types with the "
-            "same name in different modules get separate pages, but not types in "
-            "one module whose names are the same once converted to snake_case "
-            "(`HTTPUrl` and `HttpUrl`). Rename one of them."
-        )
-        raise ValueError(msg)
+    relpath = module_relpath(module, schema_root)
+    if not relpath:
+        return OUTPUT_ROOT
+    return PurePosixPath(*relpath.split("."))
 
 
-def _group_by_path(
+def _publishable(directory: PurePosixPath, name: str) -> PurePosixPath:
+    """Drop a leading `_` from every component of *directory*.
+
+    Docusaurus does not build pages under a directory whose name starts with
+    `_`. Raises ValueError for a component made only of underscores, which
+    would be left with no name.
+    """
+    parts: list[str] = []
+    for part in directory.parts:
+        stripped = part.lstrip("_")
+        if not stripped:
+            msg = f"Cannot place {name}: its module path has a component {part!r}"
+            raise ValueError(msg)
+        parts.append(stripped)
+    return PurePosixPath(*parts) if parts else OUTPUT_ROOT
+
+
+def _reject_shared_pages(
     registry: dict[TypeIdentity, PurePosixPath],
-) -> dict[PurePosixPath, list[TypeIdentity]]:
-    """Group types by output path, leaving out the shared aggregate pages."""
+    sources: dict[TypeIdentity, str],
+) -> None:
+    """Raise ValueError if two types or models would be written to one page.
+
+    The numeric and geometric aggregate pages are shared by design and are
+    not checked. The error names every type involved; it explains the
+    snake_case conversion only when the colliding class names differ.
+    """
     groups: dict[PurePosixPath, list[TypeIdentity]] = {}
     for tid, path in registry.items():
         if path not in (NUMERIC_PAGE, GEOMETRIC_PAGE):
             groups.setdefault(path, []).append(tid)
-    for identities in groups.values():
-        identities.sort(key=lambda tid: (tid.name, tid.module))
-    return groups
+    shared = {path: tids for path, tids in groups.items() if len(tids) > 1}
+    if not shared:
+        return
 
-
-def _module_of(identity: TypeIdentity, modules: dict[TypeIdentity, str]) -> str:
-    """Return the module that defines *identity*, as recorded when it was placed."""
-    return modules.get(identity) or identity.module
+    details = "; ".join(
+        f"{path}: "
+        + ", ".join(
+            f"{tid.name} ({sources.get(tid, f'module {tid.module}')})"
+            for tid in sorted(tids, key=lambda tid: (tid.name, sources.get(tid, "")))
+        )
+        for path, tids in sorted(shared.items())
+    )
+    msg = f"Types would be written to the same page: {details}. Rename one of them."
+    if any(len({tid.name for tid in tids}) > 1 for tids in shared.values()):
+        msg += (
+            " Class names that differ can still share a page once converted to"
+            " snake_case (`HTTPUrl` and `HttpUrl` both give `http_url.md`)."
+        )
+    raise ValueError(msg)
 
 
 def _nest_under_types(

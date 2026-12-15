@@ -425,8 +425,9 @@ path, it drops the last component.
 
 `compute_output_dir` mirrors the remaining package structure after stripping the root.
 Packages (directories with `__path__` per PEP 302) keep all components. File modules
-drop their last component, since the `.py` filename adds no useful structure.
+drop their last component, since a feature model's page belongs with its package.
 `is_package_module` checks `sys.modules` for `__path__` to make this distinction.
+Feature models are placed this way; supplementary types are not (see below).
 
 The entry point string `overture.schema.buildings:Building` encodes both module and
 class. `entry_point_module` extracts the module path, `entry_point_class` extracts the
@@ -467,22 +468,26 @@ Feature specs get individual pages. Output directories derive from
 `output_dir_for_entry_point`. Filenames are the snake-case type name with a `.md`
 extension.
 
-Supplementary specs get module-derived paths from `source_type.__module__`. When a
-supplementary type's output directory falls under a feature directory,
+Supplementary specs get a directory for every component of `source_type.__module__`,
+file module included (`_module_dir`), so a type's page says where it is defined
+whatever else is being documented. When a supplementary type's output directory falls
+under a feature directory,
 `_nest_under_types` inserts a `types/` segment. Without this insertion, an enum defined
-in `overture.schema.buildings` would land alongside the Building feature page. With it,
-the enum lands in `buildings/types/` -- preventing supplementary type pages from
-cluttering feature directories.
+in `overture.schema.buildings.building` would land in `buildings/building/`, next to
+the Building feature page. With it, the enum lands in `buildings/types/building/` --
+preventing supplementary type pages from cluttering feature directories.
 
 `_nest_under_types` sorts feature directories by path length (descending) before
 checking containment, so the most specific match wins.
 
-After every type has a path, `_separate_colliding_pages` looks for types that share one,
-such as two classes called `Thing` in sibling file modules. Each moves into a directory
-named after its module (`types/a/thing.md`, `types/b/thing.md`). A model's module comes
-from its entry point, because a union model's own identity names the `typing` construct
-that holds it. If types still share a page afterwards, for example `HTTPUrl` and
-`HttpUrl` in one module, it raises `ValueError` naming them.
+`_publishable` drops a leading `_` from every directory name (`_common` becomes
+`common`), because Docusaurus does not build pages under `_`-prefixed directories.
+
+After every type has a path, `_reject_shared_pages` raises `ValueError` if two share one:
+two models with one class name in sibling file modules, two types whose names are the
+same in snake_case (`HTTPUrl` and `HttpUrl`), or `_x` next to `x`. It names a model by
+its entry point, because a union model's own identity names the `typing` construct that
+holds it, and a type by its module. Nothing is moved to resolve a collision.
 
 `PydanticTypeSpec` entries (e.g. `HttpUrl`) bypass module mirroring and land at
 `pydantic/<source_module>/<slug>.md`, keeping the generated Pydantic reference set
@@ -759,8 +764,8 @@ extracts and walks each member's fields separately.
 
 `build_placement_registry` assigns Segment's output path from its entry point:
 `entry_point_module` extracts `overture.schema.transportation`, `compute_output_dir`
-strips the schema root and mirrors the remaining structure. Supplementary types get
-module-derived paths with `types/` inserted under feature directories.
+strips the schema root and mirrors the remaining structure. Supplementary types get a
+directory for their whole module, with `types/` inserted under feature directories.
 
 **Reverse references.** `compute_reverse_references` walks Segment's fields and records
 that Segment references `Subtype`, `Id`, `Sources`, and other types. These references
