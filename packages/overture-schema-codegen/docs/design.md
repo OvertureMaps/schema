@@ -187,8 +187,9 @@ infinite recursion and duplicate extraction.
 
 ### Unions and ModelSpec
 
-Discriminated unions (e.g. `Segment = Annotated[Union[RoadSegment, ...],
-Discriminator(...)]`) are type aliases, not classes. `UnionSpec` captures the union
+Discriminated unions (e.g. `Segment`, a `TypeAliasType` over
+`Annotated[Union[RoadSegment, ...], Field(discriminator=...)]`) are type aliases, not
+classes. Extraction reads a `TypeAliasType` as the type it names. `UnionSpec` captures the union
 structure: member types, discriminator field and value mapping, and a merged field list.
 Fields shared across all variants appear once; fields present in some variants are
 wrapped in `AnnotatedField` with `variant_sources` indicating which members contribute
