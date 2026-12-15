@@ -34,6 +34,17 @@ the `[]` / `{key}` / `{value}` sugar is unchanged, so existing encodings
 round-trip and only the internal segment list generalizes. Code that
 emits a path into source or labels calls `str(path)` at that boundary;
 everything else operates on segments.
+
+A segment name that contains `.`, a backtick, `[`, `]`, `{` or `}` would be
+read as path syntax, so the string form writes it in backticks with any
+backtick inside doubled (the quoting Spark uses for a column name):
+
+    a field named `a.b`        -> "`a.b`"          (one segment, not `a` then `b`)
+    a field named `a`b`        -> "`a``b`"
+    parent.`a.b`[]             -> struct `parent`, then an array named `a.b`
+
+Every other name, including `@spider` and `addr:country`, is written bare, so
+encodings of ordinary names are unchanged.
 """
 
 from __future__ import annotations
@@ -147,7 +158,7 @@ class Direct:
         return Iterated(segments=self.segments + (ArraySegment(name=name),))
 
     def __str__(self) -> str:
-        return ".".join(s.name for s in self.segments)
+        return ".".join(_quote(s.name) for s in self.segments)
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,7 +200,7 @@ class Iterated:
         """
         names: list[str] = []
         for seg in self.segments:
-            names.append(seg.name)
+            names.append(_quote(seg.name))
             if _is_iterating(seg):
                 break
         return ".".join(names)
@@ -343,13 +354,28 @@ class Iterated:
 FieldPath: TypeAlias = Direct | Iterated
 
 
+# A name written without quotes: no path syntax (`.`, `[`, `]`, `{`, `}`) and no
+# backtick, which is the quote character.
+_BARE_NAME = re.compile(r"[^.`\[\]{}]+")
+
+
+def _quote(name: str) -> str:
+    """Return *name* as written in a path string: bare, or in backticks.
+
+    The empty name (an anonymous segment) stays empty.
+    """
+    if not name or _BARE_NAME.fullmatch(name):
+        return name
+    return "`" + name.replace("`", "``") + "`"
+
+
 def _segment_str(seg: FieldSegment) -> str:
     if isinstance(seg, ArraySegment):
-        return "[]" if seg.is_anonymous else seg.name + "[]"
+        return "[]" if seg.is_anonymous else _quote(seg.name) + "[]"
     if isinstance(seg, MapSegment):
         marker = f"{{{seg.projection.value}}}"
-        return marker if seg.is_anonymous else seg.name + marker
-    return seg.name
+        return marker if seg.is_anonymous else _quote(seg.name) + marker
+    return _quote(seg.name)
 
 
 def _array_run_length(segments: tuple[FieldSegment, ...], start: int) -> int:
@@ -397,13 +423,55 @@ def terminal_run_start(segments: tuple[FieldSegment, ...]) -> int:
 
 
 _MARKER = re.compile(r"\[\]|\{(key|value)\}")
+_QUOTED_NAME = re.compile(r"`((?:[^`]|``)*)`")
+
+
+def _split_parts(encoded: str) -> list[str]:
+    """Split *encoded* on the dots that are not inside backticks."""
+    parts: list[str] = []
+    start = 0
+    quoted = False
+    for index, char in enumerate(encoded):
+        if char == "`":
+            quoted = not quoted
+        elif char == "." and not quoted:
+            parts.append(encoded[start:index])
+            start = index + 1
+    if quoted:
+        raise ValueError(f"FieldPath has an unterminated backtick in {encoded!r}")
+    parts.append(encoded[start:])
+    return parts
+
+
+def _read_part(part: str, encoded: str) -> tuple[str, str]:
+    """Split one dotted part into its name and the markers that follow it.
+
+    A part that starts with a backtick holds a quoted name, which may contain
+    any character; only markers may follow the closing backtick. Any other
+    part reads its name up to the first marker.
+    """
+    if part.startswith("`"):
+        match = _QUOTED_NAME.match(part)
+        markers = part[match.end() :] if match else part
+        if match is None or _MARKER.sub("", markers):
+            raise ValueError(
+                f"FieldPath part has a malformed quoted name in {encoded!r}"
+            )
+        return match.group(1).replace("``", "`"), markers
+    marker = _MARKER.search(part)
+    return (
+        (part, "")
+        if marker is None
+        else (part[: marker.start()], part[marker.start() :])
+    )
 
 
 def parse(encoded: str) -> FieldPath:
     """Parse a canonical encoded path like `"items[].nested.value"`.
 
-    A left-to-right marker tokenizer. Splits on `.`; for each dotted part,
-    reads the `name` up to the first marker (`[` or `{`), then scans markers
+    A left-to-right marker tokenizer. Splits on `.` outside backticks; for each
+    dotted part, reads the `name` (a backtick-quoted name, or the text up to
+    the first marker, `[` or `{`), then scans markers
     (`[]`, `{key}`, `{value}`) left to right against the remainder. A part
     with no marker becomes a `StructSegment`. The first marker on a part
     becomes a *named* container segment on `name`; each subsequent marker
@@ -415,24 +483,28 @@ def parse(encoded: str) -> FieldPath:
     `subs{value}[]` -> `MapSegment` then anonymous `ArraySegment`;
     `items[]{value}` -> `ArraySegment` then anonymous `MapSegment`;
     `subs{value}.label` -> `MapSegment` then `StructSegment` leaf. The empty
-    string returns the empty `Direct`. Raises `ValueError` when any dotted
-    part has an empty name (e.g. `".a"`, `"a..b"`, `"[]"`, `"a.{key}"`).
+    string returns the empty `Direct`. A name in backticks may contain `.`,
+    brackets and braces, and a doubled backtick stands for one inside it:
+    `` `a.b`[] `` -> an `ArraySegment` named `a.b`. Raises `ValueError` when
+    any dotted part has an empty name (e.g. `".a"`, `"a..b"`, `"[]"`,
+    `"a.{key}"`), or a backtick is unterminated or followed by text other
+    than markers.
     """
     if not encoded:
         return Direct()
     segments: list[FieldSegment] = []
     has_iter = False
-    for part in encoded.split("."):
-        m = _MARKER.search(part)
-        name = part if m is None else part[: m.start()]
+    for part in _split_parts(encoded):
+        name, markers = _read_part(part, encoded)
         if not name:
             raise ValueError(f"FieldPath part has empty name in {encoded!r}")
-        if m is None:
+        found = list(_MARKER.finditer(markers))
+        if not found:
             segments.append(StructSegment(name=name))
             continue
         has_iter = True
         first = True
-        for mk in _MARKER.finditer(part):
+        for mk in found:
             seg_name = name if first else ""
             if mk.group() == "[]":
                 segments.append(ArraySegment(name=seg_name))
