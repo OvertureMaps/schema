@@ -59,6 +59,7 @@ from ..extraction.field_walk import (
 from ..extraction.literal_alternatives import LiteralAlternatives
 from ..extraction.specs import FieldSpec, ModelSpec, RecordSpec, UnionSpec
 from ..extraction.type_registry import PRIMITIVE_TYPES
+from ._paths import join_path
 from ._render_common import COLUMN_LEVEL_FUNCTIONS
 from .check_ir import (
     Check,
@@ -927,7 +928,7 @@ def _exclusivity_checks_for_union(
     def forbid_check(field_name: str, condition: FieldEqCondition | Not) -> ModelCheck:
         return ModelCheck(
             descriptor=ForbidIf(
-                field_names=(field_name,),
+                field_names=(join_path(field_name),),
                 condition=condition,
                 field_shapes=forbid_if_field_shapes((field_name,), shape_by_field),
             ),
@@ -937,7 +938,9 @@ def _exclusivity_checks_for_union(
 
     def require_check(field_name: str, condition: FieldEqCondition | Not) -> ModelCheck:
         return ModelCheck(
-            descriptor=RequireIf(field_names=(field_name,), condition=condition),
+            descriptor=RequireIf(
+                field_names=(join_path(field_name),), condition=condition
+            ),
             target=target,
             arm=arm,
         )

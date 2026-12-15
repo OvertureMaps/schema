@@ -61,7 +61,7 @@ def {{ model_name }}_checks() -> list[Check]:
 {{ schema_const_name }} = StructType(
     [
 {%- for sf in schema_fields %}
-        StructField("{{ sf.name }}", {{ sf.type_expr }}, True),
+        StructField({{ sf.name | py_str }}, {{ sf.type_expr }}, True),
 {%- endfor %}
     ]
 )

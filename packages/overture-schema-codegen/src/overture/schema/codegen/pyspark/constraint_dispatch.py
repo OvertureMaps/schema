@@ -51,6 +51,7 @@ from ..extraction.length_constraints import (
 from ..extraction.literal_alternatives import LiteralAlternatives
 from ..extraction.specs import FieldSpec
 from ..extraction.type_registry import primitive_spark_category
+from ._paths import join_path
 from ._primitive_fill import PRIMITIVE_FILL_TABLE
 
 __all__ = [
@@ -626,7 +627,7 @@ def _unwrap_require_any_of_names(
     for name in field_names:
         field_spec = by_name.get(name)
         leaf = _first_required_leaf(field_spec) if field_spec is not None else None
-        result.append(f"{name}.{leaf}" if leaf is not None else name)
+        result.append(join_path(name, leaf) if leaf is not None else join_path(name))
     return tuple(result)
 
 
@@ -656,10 +657,11 @@ def forbid_if_field_shapes(
     Keeps fields whose shape is an array, a model reference, or a
     non-string scalar (int/uint/float/bool families). String fields are
     omitted because the test renderer defaults their fill value to `""`
-    without needing the shape.
+    without needing the shape. Each pair is keyed by the field's path string
+    (`join_path(name)`), the form a descriptor's `field_names` carries.
     """
     return tuple(
-        (name, shape)
+        (join_path(name), shape)
         for name in field_names
         if (shape := shape_by_name.get(name)) is not None
         and _needs_explicit_fill(shape)
@@ -709,13 +711,21 @@ def dispatch_model_constraint(
             # depends on, so a bad condition raises here at construction.
             return (RequireAnyTrue(conditions=constraint.conditions),)
         case RadioGroupConstraint():
-            return (RadioGroup(field_names=constraint.field_names),)
+            return (
+                RadioGroup(
+                    field_names=tuple(
+                        join_path(name) for name in constraint.field_names
+                    )
+                ),
+            )
         case RequireIfConstraint():
             # `@require_if(["a", "b"], cond)` means "all of a, b required when
             # cond" -- one runtime check per field, since check_require_if
             # takes a single target column.
             return tuple(
-                RequireIf(field_names=(name,), condition=constraint.condition)
+                RequireIf(
+                    field_names=(join_path(name),), condition=constraint.condition
+                )
                 for name in constraint.field_names
             )
         case ForbidIfConstraint():
@@ -726,18 +736,18 @@ def dispatch_model_constraint(
             per_field_shapes = dict(shapes_by_field)
             return tuple(
                 ForbidIf(
-                    field_names=(name,),
+                    field_names=(join_path(name),),
                     condition=constraint.condition,
                     field_shapes=(
-                        ((name, per_field_shapes[name]),)
-                        if name in per_field_shapes
+                        ((join_path(name), per_field_shapes[join_path(name)]),)
+                        if join_path(name) in per_field_shapes
                         else ()
                     ),
                 )
                 for name in constraint.field_names
             )
         case MinFieldsSetConstraint():
-            all_names = tuple(f.name for f in fields)
+            all_names = tuple(join_path(f.name) for f in fields)
             return (MinFieldsSet(field_names=all_names, count=constraint.count),)
         case _:
             raise TypeError(f"Unhandled model constraint: {type(constraint).__name__}")

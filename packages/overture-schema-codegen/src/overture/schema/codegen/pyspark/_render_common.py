@@ -21,6 +21,7 @@ Concerns:
 from __future__ import annotations
 
 import functools
+import json
 import re
 from collections import Counter
 from collections.abc import Hashable, Iterable
@@ -49,6 +50,7 @@ __all__ = [
     "map_runtime_helper",
     "model_check_rows",
     "py_literal",
+    "py_str",
     "sanitize_field_name",
     "schema_const_name",
     "tuple_literal",
@@ -114,6 +116,7 @@ def jinja_env() -> Environment:
         autoescape=False,
     )
     env.filters["py_literal"] = py_literal
+    env.filters["py_str"] = py_str
     return env
 
 
@@ -139,6 +142,19 @@ def tuple_literal(rendered_items: Iterable[str]) -> str:
     items = list(rendered_items)
     joined = ", ".join(items)
     return f"({joined},)" if len(items) == 1 else f"({joined})"
+
+
+def py_str(value: str) -> str:
+    """Render *value* as a double-quoted Python string literal.
+
+    Use this for a name written into generated source, such as the `x` of
+    `F.col("x")`, `el["x"]` or `StructField("x", ...)`. It escapes the quote,
+    the backslash and control characters, so a field name that has one of
+    them cannot end the literal early or change its value. A name without
+    those characters renders as `"name"`, which is why this is not
+    `py_literal`: that one leaves quote style to `ruff format`.
+    """
+    return json.dumps(value, ensure_ascii=False)
 
 
 def py_literal(value: object) -> str:

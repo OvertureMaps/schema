@@ -26,6 +26,7 @@ from overture.schema.codegen.pyspark._render_common import (
     field_check_rows,
     jinja_env,
     model_check_rows,
+    py_str,
     sanitize_field_name,
     schema_const_name,
 )
@@ -48,12 +49,16 @@ from overture.schema.codegen.pyspark.constraint_dispatch import (
 )
 from overture.schema.codegen.pyspark.renderer import (
     _render_check_function_context,
+    _render_column_gate,
+    _render_field_ref,
     _render_model_constraint_function_context,
+    _render_variant_expr,
     render_model_module,
 )
 from overture.schema.codegen.pyspark.schema_builder import SchemaField, build_schema
 from overture.schema.system.field_path import (
     Direct,
+    StructSegment,
     parse,
 )
 from overture.schema.system.geometric import (
@@ -2009,3 +2014,126 @@ class TestSanitizeFieldName:
         assert name.isidentifier()
         assert name.isascii()
         assert unicodedata.normalize("NFKC", name) == name
+
+
+class TestPyStr:
+    """`py_str` writes a name as a double-quoted literal that evaluates back to it."""
+
+    @pytest.mark.parametrize(
+        "name", ["x", "@spider", "addr:country", "names.common", "a b", "caf\u00e9"]
+    )
+    def test_ordinary_names_are_just_quoted(self, name: str) -> None:
+        assert py_str(name) == f'"{name}"'
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            'a"b',
+            "a\\b",
+            'a\\"b',
+            "a\nb",
+            "a\tb",
+            "a\x00b",
+            "a'b",
+            "`a.b`",
+            "\ufb01x",
+            "\U0001f600",
+            "",
+            '"',
+            "\\",
+        ],
+    )
+    def test_literal_evaluates_back_to_the_name(self, name: str) -> None:
+        assert ast.literal_eval(py_str(name)) == name
+
+    def test_quote_and_backslash_are_escaped(self) -> None:
+        assert py_str('a"b') == '"a\\"b"'
+        assert py_str("a\\b") == '"a\\\\b"'
+
+    def test_literal_stays_on_one_line(self) -> None:
+        assert "\n" not in py_str("a\nb")
+
+
+class TestFieldReferences:
+    """`_render_field_ref` turns a path string into a Spark column or element access."""
+
+    @staticmethod
+    def _ref(
+        path: str,
+        *,
+        in_array: bool,
+        struct_path: tuple[str, ...] = (),
+        column_prefix: tuple[str, ...] = (),
+    ) -> str:
+        return _render_field_ref(
+            path,
+            in_array=in_array,
+            struct_path=struct_path,
+            column_prefix=column_prefix,
+        )
+
+    @pytest.mark.parametrize(
+        ("path", "expected"),
+        [
+            ("subtype", 'F.col("subtype")'),
+            ("@spider", 'F.col("@spider")'),
+            ("struct.leaf", 'F.col("struct.leaf")'),
+            ("`a.b`", 'F.col("`a.b`")'),
+            ('a"b', 'F.col("a\\"b")'),
+            ("a\\b", 'F.col("a\\\\b")'),
+        ],
+    )
+    def test_top_level_reference(self, path: str, expected: str) -> None:
+        assert self._ref(path, in_array=False) == expected
+
+    def test_column_prefix_is_quoted_per_segment(self) -> None:
+        ref = self._ref("`a.b`", in_array=False, column_prefix=("p.q", "r"))
+
+        assert ref == 'F.col("`p.q`.r.`a.b`")'
+
+    @pytest.mark.parametrize(
+        ("path", "struct_path", "expected"),
+        [
+            ("subtype", (), 'el["subtype"]'),
+            ("struct.leaf", (), 'el["struct"]["leaf"]'),
+            ("`a.b`", (), 'el["a.b"]'),
+            ("`a.b`.c", ("inner",), 'el["inner"]["a.b"]["c"]'),
+            ('a"b', (), 'el["a\\"b"]'),
+        ],
+    )
+    def test_element_reference(
+        self, path: str, struct_path: tuple[str, ...], expected: str
+    ) -> None:
+        ref = self._ref(path, in_array=True, struct_path=struct_path)
+
+        assert ref == expected
+
+    @staticmethod
+    def _strings(source: str) -> set[str]:
+        """Return the string constants in the expression *source*."""
+        return {
+            node.value
+            for node in ast.walk(ast.parse(source, mode="eval"))
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        }
+
+    def test_variant_discriminator_column(self) -> None:
+        source = _render_variant_expr("expr", ("a",), 'ty"pe.x', in_array=False)
+
+        assert '`ty"pe.x`' in self._strings(source)
+        assert 'ty"pe.x' not in self._strings(source)
+
+    def test_variant_discriminator_element(self) -> None:
+        source = _render_variant_expr("expr", ("a",), 'ty"pe.x', in_array=True)
+
+        assert 'ty"pe.x' in self._strings(source)
+        assert '`ty"pe.x`' not in self._strings(source)
+
+    def test_column_gate_quotes_each_segment(self) -> None:
+        gate = Direct(
+            segments=(StructSegment(name='p"q.r'), StructSegment(name="s\\t"))
+        )
+
+        source = _render_column_gate("expr", gate)
+
+        assert self._strings(source) == {'`p"q.r`.s\\t'}
