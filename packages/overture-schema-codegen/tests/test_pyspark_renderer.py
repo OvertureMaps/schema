@@ -1956,6 +1956,22 @@ class TestLiteralAlternativesRendering:
 class TestSanitizeFieldName:
     """`sanitize_field_name` turns a wire name or field path into an identifier fragment."""
 
+    def test_every_code_point_sanitizes_to_an_ascii_identifier_fragment(self) -> None:
+        """Property over all of Unicode: what `def` and `check_...` names are built from.
+
+        The fragment must be ASCII, so Python's NFKC identifier normalization
+        cannot merge two functions (`\ufb01x` and `fix`), and must stay a valid
+        identifier when placed after a letter.
+        """
+        step = 4096
+        for start in range(0, 0x110000, step):
+            chunk = "".join(chr(cp) for cp in range(start, min(start + step, 0x110000)))
+            fragment = sanitize_field_name("x" + chunk)
+            assert fragment.isascii()
+            assert re.fullmatch(r"[0-9A-Za-z_]+", fragment), f"block at U+{start:04X}"
+            assert fragment.isidentifier()
+            assert unicodedata.normalize("NFKC", fragment) == fragment
+
     @pytest.mark.parametrize(
         ("field", "expected"),
         [
@@ -2045,6 +2061,39 @@ class TestPyStr:
     )
     def test_literal_evaluates_back_to_the_name(self, name: str) -> None:
         assert ast.literal_eval(py_str(name)) == name
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "a\u202eb",  # right-to-left override (Trojan Source)
+            "a\u2066b",  # left-to-right isolate
+            "a\x7fb",  # DEL
+            "a\x85b",  # C1 control
+            "a\u2028b",  # line separator
+            "a\u2029b",  # paragraph separator
+            "a\u200bb",  # zero-width space
+            "a\u00a0b",  # no-break space
+            "a\U000e0001b",  # language tag, outside the BMP
+        ],
+    )
+    def test_characters_that_do_not_print_are_escaped(self, name: str) -> None:
+        literal = py_str(name)
+
+        assert literal.isprintable()
+        assert ast.literal_eval(literal) == name
+
+    def test_every_code_point_evaluates_back_and_prints(self) -> None:
+        """Property over all of Unicode, in chunks so a failure names its character."""
+        step = 4096
+        for start in range(0, 0x110000, step):
+            chunk = "".join(chr(cp) for cp in range(start, min(start + step, 0x110000)))
+            literal = py_str(chunk)
+            if literal.isprintable() and ast.literal_eval(literal) == chunk:
+                continue
+            for char in chunk:
+                single = py_str(char)
+                assert single.isprintable(), f"U+{ord(char):04X} is written raw"
+                assert ast.literal_eval(single) == char, f"U+{ord(char):04X}"
 
     def test_quote_and_backslash_are_escaped(self) -> None:
         assert py_str('a"b') == '"a\\"b"'

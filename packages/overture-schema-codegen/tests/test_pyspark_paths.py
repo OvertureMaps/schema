@@ -63,5 +63,14 @@ class TestPathNames:
     def test_empty_path_has_no_names(self) -> None:
         assert path_names("") == ()
 
+    def test_a_lone_star_is_quoted(self) -> None:
+        """Spark reads a bare `F.col("*")` as every column."""
+        assert join_path("*") == "`*`"
+        assert path_names("`*`") == ("*",)
+
+    def test_an_empty_name_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="empty field name"):
+            join_path("a", "")
+
     def test_a_dotted_path_is_split_into_segments(self) -> None:
         assert path_names("struct.leaf") == ("struct", "leaf")

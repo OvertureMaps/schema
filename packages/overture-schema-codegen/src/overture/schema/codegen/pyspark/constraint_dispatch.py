@@ -533,8 +533,10 @@ class RequireAnyTrue:
         generic consumers (read-column tracking, node filtering) treat every
         model-constraint descriptor uniformly. The value-vs-presence
         distinction is carried by the descriptor type, not this attribute.
+        Like every descriptor's `field_names`, these are path strings
+        (`join_path`); `conditions` keep the raw names.
         """
-        return tuple(require_field_eq(c).field_name for c in self.conditions)
+        return tuple(join_path(require_field_eq(c).field_name) for c in self.conditions)
 
 
 @dataclass(frozen=True, slots=True)

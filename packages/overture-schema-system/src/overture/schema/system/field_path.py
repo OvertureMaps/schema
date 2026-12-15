@@ -35,16 +35,20 @@ round-trip and only the internal segment list generalizes. Code that
 emits a path into source or labels calls `str(path)` at that boundary;
 everything else operates on segments.
 
-A segment name that contains `.`, a backtick, `[`, `]`, `{` or `}` would be
-read as path syntax, so the string form writes it in backticks with any
-backtick inside doubled (the quoting Spark uses for a column name):
+A segment name that contains `.`, a backtick, `[`, `]`, `{`, `}` or `*` would be
+read as path syntax (or, for `*`, as "all columns" by Spark), so the string
+form writes it in backticks with any backtick inside doubled (the quoting
+Spark uses for a column name):
 
     a field named `a.b`        -> "`a.b`"          (one segment, not `a` then `b`)
     a field named `a`b`        -> "`a``b`"
+    a field named `*`          -> "`*`"
     parent.`a.b`[]             -> struct `parent`, then an array named `a.b`
 
 Every other name, including `@spider` and `addr:country`, is written bare, so
-encodings of ordinary names are unchanged.
+encodings of ordinary names are unchanged. A backtick quotes only at the start
+of a dotted part; anywhere else `parse` reads it as an ordinary character, as it
+did before quoting existed.
 """
 
 from __future__ import annotations
@@ -354,17 +358,20 @@ class Iterated:
 FieldPath: TypeAlias = Direct | Iterated
 
 
-# A name written without quotes: no path syntax (`.`, `[`, `]`, `{`, `}`) and no
-# backtick, which is the quote character.
-_BARE_NAME = re.compile(r"[^.`\[\]{}]+")
+# A name written without quotes: no path syntax (`.`, `[`, `]`, `{`, `}`), no
+# backtick (the quote character) and no `*`, which Spark reads as "all columns"
+# when it stands alone.
+_BARE_NAME = re.compile(r"[^.`\[\]{}*]+")
 
 
 def _quote(name: str) -> str:
     """Return *name* as written in a path string: bare, or in backticks.
 
-    The empty name (an anonymous segment) stays empty.
+    The empty name is written as two backticks, so it is not mistaken for an
+    empty path. (An anonymous container segment writes only its marker and
+    never reaches here.)
     """
-    if not name or _BARE_NAME.fullmatch(name):
+    if _BARE_NAME.fullmatch(name):
         return name
     return "`" + name.replace("`", "``") + "`"
 
@@ -426,21 +433,41 @@ _MARKER = re.compile(r"\[\]|\{(key|value)\}")
 _QUOTED_NAME = re.compile(r"`((?:[^`]|``)*)`")
 
 
+def _quoted_name_end(encoded: str, start: int) -> int:
+    """Return the index after the backtick that closes the name opened before *start*.
+
+    A doubled backtick inside the name is an escaped backtick.
+    """
+    index = start
+    while True:
+        index = encoded.find("`", index)
+        if index == -1:
+            raise ValueError(f"FieldPath has an unterminated backtick in {encoded!r}")
+        if encoded.startswith("``", index):
+            index += 2
+        else:
+            return index + 1
+
+
 def _split_parts(encoded: str) -> list[str]:
-    """Split *encoded* on the dots that are not inside backticks."""
+    """Split *encoded* on the dots that are not inside a quoted name.
+
+    A backtick quotes only where a part starts. Anywhere else it is an ordinary
+    character, as it was before quoting existed, so `_read_part` and this
+    function agree on which text is a name.
+    """
     parts: list[str] = []
     start = 0
-    quoted = False
-    for index, char in enumerate(encoded):
-        if char == "`":
-            quoted = not quoted
-        elif char == "." and not quoted:
-            parts.append(encoded[start:index])
-            start = index + 1
-    if quoted:
-        raise ValueError(f"FieldPath has an unterminated backtick in {encoded!r}")
-    parts.append(encoded[start:])
-    return parts
+    while True:
+        search_from = start
+        if encoded.startswith("`", start):
+            search_from = _quoted_name_end(encoded, start + 1)
+        dot = encoded.find(".", search_from)
+        if dot == -1:
+            parts.append(encoded[start:])
+            return parts
+        parts.append(encoded[start:dot])
+        start = dot + 1
 
 
 def _read_part(part: str, encoded: str) -> tuple[str, str]:
@@ -469,7 +496,7 @@ def _read_part(part: str, encoded: str) -> tuple[str, str]:
 def parse(encoded: str) -> FieldPath:
     """Parse a canonical encoded path like `"items[].nested.value"`.
 
-    A left-to-right marker tokenizer. Splits on `.` outside backticks; for each
+    A left-to-right marker tokenizer. Splits on `.` outside a quoted name; for each
     dotted part, reads the `name` (a backtick-quoted name, or the text up to
     the first marker, `[` or `{`), then scans markers
     (`[]`, `{key}`, `{value}`) left to right against the remainder. A part

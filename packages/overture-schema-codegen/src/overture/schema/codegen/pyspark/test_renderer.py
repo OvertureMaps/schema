@@ -516,8 +516,8 @@ def _render_require_any_true_mutation_call(
     """
     parsed = [require_bool_field_eq(c) for c in desc.conditions]
     items = ", ".join(
-        f"{py_literal(join_path(p.field_name))}: {py_literal(not p.value)}"
-        for p in parsed
+        f"{py_literal(name)}: {py_literal(not p.value)}"
+        for name, p in zip(desc.field_names, parsed, strict=True)
     )
     return f"{mutation_fn}(row, {{{items}}})"
 

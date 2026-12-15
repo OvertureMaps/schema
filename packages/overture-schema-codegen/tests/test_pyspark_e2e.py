@@ -13,12 +13,15 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from overture.schema.codegen.cli import _generate_pyspark
 from overture.schema.codegen.extraction.model_extraction import extract_model
+from overture.schema.codegen.extraction.union_extraction import extract_union
 from overture.schema.codegen.pyspark._paths import path_names
 from overture.schema.codegen.pyspark.check_builder import build_checks
 from overture.schema.codegen.pyspark.constraint_dispatch import (
     ForbidIf,
+    MinFieldsSet,
     RadioGroup,
     RequireAnyOf,
+    RequireAnyTrue,
     RequireIf,
 )
 from overture.schema.codegen.pyspark.pipeline import (
@@ -30,8 +33,10 @@ from overture.schema.codegen.pyspark.pipeline import (
 from overture.schema.system.model_constraint import (
     FieldEqCondition,
     forbid_if,
+    min_fields_set,
     radio_group,
     require_any_of,
+    require_any_true,
     require_if,
 )
 
@@ -315,6 +320,139 @@ class TestFieldNamesThatNeedEscaping:
         assert root[RadioGroup].field_names == (_ticks("one.flag"), _ticks("two.flag"))
         assert root[RequireIf].field_names == (_ticks("d.e"),)
         assert root[ForbidIf].field_names == ("c",)
+
+
+# The constraint kinds `_Quoted` leaves out, on names that each need a different
+# treatment: a backtick (quoted and doubled), a dot (quoted) and a lone `*`
+# (quoted, because Spark reads a bare `*` as every column).
+_Flags = min_fields_set(1)(
+    forbid_if(["n.um"], FieldEqCondition("x`y", False))(
+        require_any_true(
+            FieldEqCondition("x`y", True),
+            FieldEqCondition("t.u", True),
+            FieldEqCondition("*", True),
+        )(
+            _make(
+                "Flags",
+                {
+                    "x`y": (bool | None, None),
+                    "t.u": (bool | None, None),
+                    "*": (bool | None, None),
+                    "n.um": (int | None, None),
+                },
+            )
+        )
+    )
+)
+
+
+class TestEveryModelConstraintOnOddNames:
+    """Each descriptor names its fields as path strings, whatever the constraint."""
+
+    @pytest.fixture
+    def output(self) -> PipelineOutput:
+        return generate_pyspark_modules(
+            [extract_model(_Flags, entry_point=f"{_WIRE}:Flags")]
+        )
+
+    @pytest.fixture
+    def descriptors(self) -> dict[type, Any]:
+        spec = extract_model(_Flags, entry_point=f"{_WIRE}:Flags")
+        _, model_checks = build_checks(spec)
+        return {type(check.descriptor): check for check in model_checks}
+
+    def test_modules_compile(self, output: PipelineOutput) -> None:
+        for module in [*output.source, *output.test]:
+            compile(module.content, str(module.path), "exec")
+
+    def test_require_any_true_names_its_fields_as_paths(
+        self, descriptors: dict[type, Any]
+    ) -> None:
+        check = descriptors[RequireAnyTrue]
+
+        assert check.descriptor.field_names == ("`x``y`", "`t.u`", "`*`")
+        assert check.read_columns == {"x`y", "t.u", "*"}
+
+    def test_min_fields_set_names_its_fields_as_paths(
+        self, descriptors: dict[type, Any]
+    ) -> None:
+        check = descriptors[MinFieldsSet]
+
+        assert check.descriptor.field_names == ("`x``y`", "`t.u`", "`*`", "`n.um`")
+        assert check.read_columns == {"x`y", "t.u", "*", "n.um"}
+
+    def test_forbid_if_on_a_non_string_field_names_it_as_a_path(
+        self, descriptors: dict[type, Any]
+    ) -> None:
+        check = descriptors[ForbidIf]
+
+        assert check.descriptor.field_names == ("`n.um`",)
+        assert check.read_columns == {"n.um", "x`y"}
+
+    def test_a_lone_star_is_a_column_not_a_wildcard(
+        self, output: PipelineOutput
+    ) -> None:
+        columns = _constant_args(ast.parse(output.source[0].content), _is_f_col)
+
+        assert "`*`" in columns
+        assert "*" not in columns
+
+    def test_labels_are_the_path_string(self, output: PipelineOutput) -> None:
+        """A name with path syntax shows in backticks, so `a.b` is never ambiguous."""
+        labels = _keyword_constants(ast.parse(output.source[0].content), {"field"})
+
+        assert "`n.um`_forbidden" in labels["field"]
+
+
+class _VarBase(BaseModel):
+    shared: str | None = None
+
+
+_VarA = create_model(
+    "VarA",
+    __base__=_VarBase,
+    __module__=_WIRE,
+    **cast("Any", {"kind": (Literal["a"], ...), "x.y": (str, ...)}),
+)
+_VarB = create_model(
+    "VarB",
+    __base__=_VarBase,
+    __module__=_WIRE,
+    **cast("Any", {"kind": (Literal["b"], ...), "z`w": (str, ...)}),
+)
+
+
+class TestUnionExclusivityOnOddNames:
+    """A variant field is required in its arm and forbidden in the others."""
+
+    @pytest.fixture
+    def output(self) -> PipelineOutput:
+        union = Annotated[_VarA | _VarB, Field(discriminator="kind")]
+        spec = extract_union("Var", union, entry_point=f"{_WIRE}:Var")
+        return generate_pyspark_modules([spec])
+
+    def test_modules_compile(self, output: PipelineOutput) -> None:
+        for module in [*output.source, *output.test]:
+            compile(module.content, str(module.path), "exec")
+
+    def test_variant_fields_are_columns_in_every_arm(
+        self, output: PipelineOutput
+    ) -> None:
+        columns = _constant_args(ast.parse(output.source[0].content), _is_f_col)
+
+        assert {"`x.y`", "`z``w`"} <= columns
+
+    def test_each_arm_requires_its_field_and_forbids_the_other(
+        self, output: PipelineOutput
+    ) -> None:
+        labels = _keyword_constants(ast.parse(output.source[0].content), {"field"})
+
+        assert {
+            "`x.y`_required",
+            "`x.y`_forbidden",
+            "`z``w`_required",
+            "`z``w`_forbidden",
+        } <= labels["field"]
 
 
 class TestMapNamedWithADot:

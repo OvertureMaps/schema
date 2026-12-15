@@ -13,7 +13,13 @@ __all__ = ["join_path", "path_names"]
 
 
 def join_path(*names: str) -> str:
-    """Return the path string for the struct-field names in *names*, outermost first."""
+    """Return the path string for the struct-field names in *names*, outermost first.
+
+    Raises `ValueError` for an empty name: `F.col("")` does not resolve, and an
+    empty name cannot be read back from a path string.
+    """
+    if "" in names:
+        raise ValueError(f"cannot generate checks for an empty field name in {names!r}")
     return str(Direct(segments=tuple(StructSegment(name=name) for name in names)))
 
 

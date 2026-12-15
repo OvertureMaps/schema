@@ -149,12 +149,22 @@ def py_str(value: str) -> str:
 
     Use this for a name written into generated source, such as the `x` of
     `F.col("x")`, `el["x"]` or `StructField("x", ...)`. It escapes the quote,
-    the backslash and control characters, so a field name that has one of
-    them cannot end the literal early or change its value. A name without
+    the backslash and every character that `str.isprintable` rejects (control
+    characters, DEL, bidirectional overrides, line and paragraph separators),
+    so a field name that has one cannot end the literal early, change its
+    value, or make the generated file read differently from how it runs.
+    Printable non-ASCII text such as `café` stays as written. A name without
     those characters renders as `"name"`, which is why this is not
     `py_literal`: that one leaves quote style to `ruff format`.
     """
-    return json.dumps(value, ensure_ascii=False)
+    encoded = json.dumps(value, ensure_ascii=False)
+    return "".join(c if c.isprintable() else _escape_character(c) for c in encoded)
+
+
+def _escape_character(char: str) -> str:
+    """Return the Python escape sequence for *char*."""
+    code = ord(char)
+    return f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
 
 
 def py_literal(value: object) -> str:
@@ -199,7 +209,9 @@ def check_name(function: str, override: str | None = None) -> str:
 # `\w` accepts but identifiers do not (`x²`), and Python NFKC-normalizes
 # identifiers, so `ﬁx` and `fix` would name one function and the second `def`
 # would replace the first. Dropping non-ASCII characters costs only a less
-# readable private name: violation labels keep the original field name.
+# readable private name. Violation labels are not affected: they carry the
+# field's path string, which keeps the original name (in backticks when the
+# name contains path syntax).
 _PATH_SEPARATOR_RUN = re.compile(r"[^0-9A-Za-z]+")
 
 

@@ -591,9 +591,7 @@ def _render_model_constraint_function_context(row: ModelCheckRow) -> dict[str, o
             conds_list = (
                 "[" + ", ".join(_condition_ref(p) for p in parsed_conditions) + "]"
             )
-            names_list = py_literal(
-                [join_path(p.field_name) for p in parsed_conditions]
-            )
+            names_list = py_literal(list(desc.field_names))
             inner_expr = f"{fn}({conds_list}, {names_list})"
         case RequireIf() | ForbidIf():
             target_name = desc.field_names[0]

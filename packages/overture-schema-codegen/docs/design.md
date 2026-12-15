@@ -365,14 +365,17 @@ generated code uses one rule for each place a name appears:
 
 - **Function names** keep only ASCII letters and digits (`sanitize_field_name`);
   every other character becomes `_`. Names that then coincide (`a:b`, `a_b`) are
-  numbered by `disambiguate`. Violation labels keep the original name.
+  numbered by `disambiguate`. Violation labels use the path string instead, so
+  they keep the original name; a name with path syntax (`a.b`) shows in
+  backticks.
 - **String literals** (`F.col("...")`, `el["..."]`, `StructField("...", ...)`, the
   `*_path=` arguments of generated tests) are written by `py_str`, which escapes
   the quote, the backslash and control characters. A name with none of them is
   written as before.
 - **Column paths** are the path strings `FieldPath` writes (`str(path)`). A segment
-  that contains `.`, a backtick, `[`, `]`, `{` or `}` is written in backticks with
-  inner backticks doubled, which is how Spark reads a column name with a dot in
+  that contains `.`, a backtick, `[`, `]`, `{`, `}` or `*` is written in backticks
+  with inner backticks doubled (`*` because Spark reads a bare one as every
+  column), which is how Spark reads a column name with a dot in
   it (`F.col("`a.b`")`). Model-constraint descriptors carry their field names in
   this form (`join_path`), and `path_names` reads them back. The test harness
   parses the same strings, so a path in a generated test names the same segments.
