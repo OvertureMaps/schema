@@ -173,18 +173,25 @@ def check_name(function: str, override: str | None = None) -> str:
     return function.removeprefix(_CHECK_PREFIX)
 
 
-# Collapses runs of `_` and of every character that cannot appear in a Python
-# identifier to a single `_` for identifier sanitization. That covers the path
+# Collapses runs of `_` and of every character that is not an ASCII letter or
+# digit to a single `_` for identifier sanitization. That covers the path
 # punctuation (`.`, `[`, `]`, `{`, `}`) and any other character a wire name can
 # carry (e.g. `names.common{key}` -> `names_common_key`, `addr:country` ->
 # `addr_country`, `@spider` -> `spider`).
-_PATH_SEPARATOR_RUN = re.compile(r"[\W_]+")
+#
+# The class is ASCII on purpose. A Unicode-aware `\W` keeps characters that
+# `\w` accepts but identifiers do not (`x²`), and Python NFKC-normalizes
+# identifiers, so `ﬁx` and `fix` would name one function and the second `def`
+# would replace the first. Dropping non-ASCII characters costs only a less
+# readable private name: violation labels keep the original field name.
+_PATH_SEPARATOR_RUN = re.compile(r"[^0-9A-Za-z]+")
 
 
 def sanitize_field_name(field: str) -> str:
     """Convert an encoded field-path string to a valid Python identifier fragment.
 
-    Distinct names can sanitize to the same fragment (`a:b` and `a_b`), so a
+    The result contains only ASCII letters, digits and `_`. Distinct names can
+    sanitize to the same fragment (`a:b` and `a_b`, `café` and `caf`), so a
     caller that needs unique identifiers must disambiguate the results.
     """
     return _PATH_SEPARATOR_RUN.sub("_", field).strip("_")

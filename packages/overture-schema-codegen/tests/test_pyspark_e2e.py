@@ -68,6 +68,52 @@ class TestWireNamesThatAreNotIdentifiers:
             compile(module.content, str(module.path), "exec")
 
 
+class UnicodeNamed(BaseModel):
+    """Aliases with non-ASCII characters, two pairs of which clash once sanitized."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    superscript: str = Field(alias="x\u00b2")
+    ligature: str = Field(alias="\ufb01x")
+    plain: str = Field(alias="fix")
+    accented: str = Field(alias="caf\u00e9")
+    unaccented: str = Field(alias="caf")
+
+
+class TestWireNamesWithNonAsciiCharacters:
+    """Non-ASCII characters never reach a function name, so none can be replaced."""
+
+    @pytest.fixture
+    def generated(self) -> GeneratedModule:
+        spec = extract_model(
+            UnicodeNamed, entry_point="overture.schema.wire:UnicodeNamed"
+        )
+        return generate_pyspark_modules([spec]).source[0]
+
+    def test_module_compiles(self, generated: GeneratedModule) -> None:
+        compile(generated.content, str(generated.path), "exec")
+
+    def test_every_field_keeps_its_own_check_function(
+        self, generated: GeneratedModule
+    ) -> None:
+        # `ast.parse` NFKC-normalizes identifiers, as the interpreter does, so a
+        # name that would merge with another one shows up here as a repeat.
+        names = [
+            node.name
+            for node in ast.parse(generated.content).body
+            if isinstance(node, ast.FunctionDef)
+            and re.fullmatch(r"_.+_check(_\d+)?", node.name)
+        ]
+        assert sorted(names) == [
+            "_caf_check",
+            "_caf_check_1",
+            "_fix_check",
+            "_x_check",
+            "_x_check_1",
+        ]
+        assert all(name.isascii() for name in names)
+
+
 class TestDivisionAreaGeneration:
     @pytest.fixture
     def generated(self) -> GeneratedModule:

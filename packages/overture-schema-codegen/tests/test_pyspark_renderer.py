@@ -2,6 +2,7 @@
 
 import ast
 import re
+import unicodedata
 from enum import Enum
 from typing import Annotated, Literal, Self, Union
 
@@ -1977,6 +1978,34 @@ class TestSanitizeFieldName:
     ) -> None:
         assert sanitize_field_name(field) == expected
 
-    @pytest.mark.parametrize("field", ["@spider", "addr:country", "a-b c/d", "x{k}[]"])
+    @pytest.mark.parametrize(
+        ("field", "expected"),
+        [
+            ("x\u00b2", "x"),  # superscript two: `\w` matches it, identifiers do not
+            ("caf\u00e9", "caf"),
+            ("\ufb01x", "x"),  # `fi` ligature: NFKC-normalizes to `fi`
+            ("fix", "fix"),
+            ("\u540d\u524d", ""),
+        ],
+    )
+    def test_non_ascii_characters_are_dropped(self, field: str, expected: str) -> None:
+        assert sanitize_field_name(field) == expected
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "@spider",
+            "addr:country",
+            "a-b c/d",
+            "x{k}[]",
+            "x\u00b2",
+            "caf\u00e9",
+            "\ufb01x",
+            "\u540d\u524d",
+        ],
+    )
     def test_result_can_be_part_of_a_function_name(self, field: str) -> None:
-        assert f"_{sanitize_field_name(field)}_check".isidentifier()
+        name = f"_{sanitize_field_name(field)}_check"
+        assert name.isidentifier()
+        assert name.isascii()
+        assert unicodedata.normalize("NFKC", name) == name
