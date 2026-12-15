@@ -18,6 +18,7 @@ from codegen_test_support import (
     TollChargesByVehicleType,
 )
 from pydantic import Field, RootModel
+from typing_extensions import TypeAliasType
 
 from overture.schema.codegen.extraction.field import MapOf
 from overture.schema.codegen.extraction.specs import (
@@ -76,9 +77,13 @@ def test_non_rootmodel_entry_point_has_no_alias() -> None:
 
 
 def _key(cls: type) -> ModelKey:
+    return _key_named(cls.__name__)
+
+
+def _key_named(name: str) -> ModelKey:
     return ModelKey(
-        name=cls.__name__.lower(),
-        entry_point=f"codegen_test_support:{cls.__name__}",
+        name=name.lower(),
+        entry_point=f"codegen_test_support:{name}",
         tags=frozenset(),
     )
 
@@ -100,6 +105,62 @@ def test_union_rooted_entry_point_extracts_as_the_union() -> None:
     assert spec.discriminator_field == bare.discriminator_field == "subtype"
     assert spec.discriminator_mapping == bare.discriminator_mapping
     assert extract_alias_spec(NamedVehicleUnion) is None
+
+
+NamedVehicleAlias = TypeAliasType("NamedVehicleAlias", TestEnumDiscriminatorUnion)
+
+
+def test_union_alias_entry_point_extracts_as_the_union() -> None:
+    """A `TypeAliasType` over a discriminated union is that union, named by its entry point."""
+    spec = extract_model_spec(_key_named("NamedVehicleAlias"), NamedVehicleAlias)
+    bare = extract_model_spec(_key(NamedVehicleUnion), TestEnumDiscriminatorUnion)
+
+    assert isinstance(spec, UnionSpec)
+    assert isinstance(bare, UnionSpec)
+    assert spec.name == "NamedVehicleAlias"
+    assert (
+        spec.description == bare.description == "Union with enum-valued discriminator"
+    )
+    assert spec.members == bare.members
+    assert spec.discriminator_mapping == bare.discriminator_mapping
+    assert spec.source_annotation is TestEnumDiscriminatorUnion
+
+
+class RootModelOverVehicleAlias(RootModel[NamedVehicleAlias]):
+    """A vehicle segment, named by a RootModel over a named union."""
+
+
+def test_rootmodel_over_a_union_alias_extracts_as_the_union() -> None:
+    spec = extract_model_spec(
+        _key(RootModelOverVehicleAlias), RootModelOverVehicleAlias
+    )
+
+    assert isinstance(spec, UnionSpec)
+    assert spec.name == "RootModelOverVehicleAlias"
+    assert spec.description == RootModelOverVehicleAlias.__doc__
+    assert spec.discriminator_field == "subtype"
+    assert extract_alias_spec(RootModelOverVehicleAlias) is None
+
+
+NamedFeatureWithDict = TypeAliasType(
+    "NamedFeatureWithDict",
+    Annotated[FeatureWithDict, Field(description="A named feature with dicts.")],
+)
+
+
+class RootModelOverModelAlias(RootModel[NamedFeatureWithDict]):
+    pass
+
+
+@pytest.mark.parametrize("entry", [NamedFeatureWithDict, RootModelOverModelAlias])
+def test_model_alias_extracts_as_the_model(entry: object) -> None:
+    """A `TypeAliasType` over a model is that model, bare or under a RootModel."""
+    spec = extract_model_spec(_MODEL_KEY, entry)
+
+    assert isinstance(spec, RecordSpec)
+    assert spec.source_type is FeatureWithDict
+    assert spec.description == "A named feature with dicts."
+    assert extract_alias_spec(entry) is None
 
 
 def test_nested_rootmodel_extracts_as_the_innermost_root() -> None:

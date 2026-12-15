@@ -1,7 +1,7 @@
 """Annotation-to-`FieldShape` analysis.
 
 `analyze_type` recurses through a Python type annotation, peeling
-`NewType`, `Annotated`, `Optional`, `list`, and `dict` layers one frame
+`TypeAliasType`, `NewType`, `Annotated`, `Optional`, `list`, and `dict` layers one frame
 at a time, and produces a `FieldShape` describing the structure with
 constraints attached to the layer they target.
 
@@ -51,6 +51,8 @@ from annotated_types import MaxLen, MinLen
 from pydantic import BaseModel, RootModel
 from pydantic.fields import FieldInfo
 from typing_extensions import Sentinel, evaluate_forward_ref
+
+from overture.schema.system.typing_util import alias_value
 
 from .docstring import clean_docstring
 from .field import (
@@ -308,6 +310,7 @@ def _unwrap(
 
     if isinstance(annotation, (str, ForwardRef)):
         annotation = _resolve_forward_ref(annotation, owner)
+    annotation = alias_value(annotation)
 
     origin = get_origin(annotation)
 

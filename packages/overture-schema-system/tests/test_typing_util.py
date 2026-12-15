@@ -1,10 +1,12 @@
+import sys
 from typing import Annotated, Literal, get_args, get_origin
 
 import pytest
 from pydantic import BaseModel, Field, RootModel
 from pydantic.fields import FieldInfo
+from typing_extensions import TypeAliasType
 
-from overture.schema.system.typing_util import denoted_type
+from overture.schema.system.typing_util import alias_value, collect_types, denoted_type
 
 
 class _Arm(BaseModel):
@@ -108,3 +110,52 @@ _UnannotatedRoot.model_fields["root"].annotation = None
 def test_unannotated_root_raises() -> None:
     with pytest.raises(TypeError, match="has no root annotation"):
         denoted_type(_UnannotatedRoot)
+
+
+_NamedArmsAlias = TypeAliasType("_NamedArmsAlias", _Arms)
+_RenamedArmsAlias = TypeAliasType("_RenamedArmsAlias", _NamedArmsAlias)
+
+
+def test_alias_value_is_the_type_an_alias_names() -> None:
+    assert alias_value(_NamedArmsAlias) is _Arms
+
+
+def test_alias_value_looks_through_nested_aliases() -> None:
+    assert alias_value(_RenamedArmsAlias) is _Arms
+
+
+def test_alias_value_returns_anything_else_unchanged() -> None:
+    assert alias_value(_Arms) is _Arms
+    assert alias_value(_ArmA) is _ArmA
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="PEP 695 needs 3.12")
+def test_alias_value_reads_a_pep_695_alias() -> None:
+    """`type X = ...` makes a `typing.TypeAliasType`, which `typing_extensions` may not be."""
+    namespace: dict[str, object] = {"_Arms": _Arms}
+    exec("type Pep695Arms = _Arms", namespace)  # noqa: S102 - syntax absent before 3.12
+
+    assert alias_value(namespace["Pep695Arms"]) is _Arms
+
+
+def test_collect_types_reaches_through_an_alias() -> None:
+    assert collect_types(_RenamedArmsAlias) == {_ArmA, _ArmB}
+
+
+class _RootModelOverAlias(RootModel[_NamedArmsAlias]):
+    """A RootModel whose root is a union named with `TypeAliasType`."""
+
+
+def test_alias_root_denotes_the_union_it_names() -> None:
+    """Pydantic leaves a `Field` inside an alias root in place; it is still reached."""
+    denoted = denoted_type(_RootModelOverAlias)
+
+    assert get_args(denoted)[0] == _ArmA | _ArmB
+    assert "type" in _discriminators(denoted)
+
+
+_AliasOverRootModel = TypeAliasType("_AliasOverRootModel", _NamedArms)
+
+
+def test_alias_over_a_rootmodel_denotes_its_root() -> None:
+    assert "type" in _discriminators(denoted_type(_AliasOverRootModel))

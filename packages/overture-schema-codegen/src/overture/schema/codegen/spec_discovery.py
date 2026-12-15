@@ -28,7 +28,7 @@ from pydantic import BaseModel, RootModel
 from pydantic.fields import FieldInfo
 
 from overture.schema.system.discovery import ModelKey
-from overture.schema.system.typing_util import denoted_type
+from overture.schema.system.typing_util import alias_value, denoted_type
 
 from .extraction.docstring import clean_docstring
 from .extraction.model_extraction import extract_model
@@ -51,7 +51,8 @@ def extract_model_spec(key: ModelKey, entry: object) -> ModelSpec | None:
     """Extract the feature/union `ModelSpec` for a discovered `(key, entry)`.
 
     A plain model class, bare or under `Annotated`, extracts as its
-    `RecordSpec` and a union alias as a `UnionSpec`. A `RootModel` is
+    `RecordSpec` and a union alias as a `UnionSpec`; a `TypeAliasType` entry
+    extracts as the type it names. A `RootModel` is
     extracted as what its root denotes, under the entry point's name: a
     union root as a `UnionSpec`, a model root as that model's `RecordSpec`.
     Its description is the first one its layers offer, outermost first
@@ -61,6 +62,7 @@ def extract_model_spec(key: ModelKey, entry: object) -> ModelSpec | None:
     -- extracting it as a `RecordSpec` would invent a spurious `root` column
     -- and which `extract_alias_spec` documents instead.
     """
+    entry = alias_value(entry)
     partitions = partitions_from_tags(key.tags)
     if not is_rootmodel(entry):
         return _extract_feature(key, entry, partitions)
@@ -87,6 +89,7 @@ def extract_alias_spec(entry: object) -> NewTypeSpec | None:
     union- or model-rooted RootModel is a feature, which
     `extract_model_spec` extracts.
     """
+    entry = alias_value(entry)
     if is_rootmodel(entry) and _feature_root(entry) is None:
         return extract_rootmodel_alias(entry)
     return None
@@ -132,20 +135,24 @@ def _layer_descriptions(root_model: type[RootModel]) -> Iterator[str]:
     annotation's `Field` into the root `FieldInfo`, so the layer's own is
     the merged description where it differs from the annotation's. An alias
     and an inline `Annotated` root cannot be told apart at runtime; both
-    count as the annotation's.
+    count as the annotation's. Pydantic does not merge a `Field` inside a
+    `TypeAliasType` root, so that one is read from the alias's value.
     """
     layer: object = root_model
     while is_rootmodel(layer):
         root = layer.model_fields["root"]
+        aliased = alias_value(root.annotation)
         declared = inspect.get_annotations(layer, eval_str=True).get("root")
+        if declared is None and aliased is not root.annotation:
+            declared = root.annotation
         annotated = (
             root.description
             if declared is None
-            else FieldInfo.from_annotation(declared).description
+            else FieldInfo.from_annotation(alias_value(declared)).description
         )
         own = root.description if root.description != annotated else None
         yield from filter(None, (own, clean_docstring(layer.__doc__), annotated))
-        layer = root.annotation
+        layer = aliased
 
 
 def _annotated_model(
