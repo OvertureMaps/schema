@@ -175,7 +175,10 @@ Extraction is split by entity kind:
 - `extraction/model_extraction.py`: Pydantic model -> `RecordSpec` (fields in MRO-aware
   documentation order, alias-resolved names, model-level constraints)
 - `extraction/enum_extraction.py`: Enum class -> `EnumSpec`
-- `extraction/newtype_extraction.py`: NewType -> `NewTypeSpec`
+- `extraction/newtype_extraction.py`: NewType or scalar/container `RootModel` ->
+  `NewTypeSpec`
+- `extraction/rootmodel_description.py`: the descriptions a `RootModel`'s layers offer,
+  in one order for feature and alias pages
 - `extraction/union_extraction.py`: Discriminated union alias -> `UnionSpec`
 - `extraction/numeric_extraction.py`: Numeric types -> `NumericSpec`
 - `extraction/pydantic_extraction.py`: Pydantic built-in type -> `PydanticTypeSpec`
