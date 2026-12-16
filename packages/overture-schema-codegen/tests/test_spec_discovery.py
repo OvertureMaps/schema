@@ -424,3 +424,54 @@ def test_description_is_read_outside_in(
 
     assert spec is not None
     assert spec.description == description
+
+
+class OwnFieldScalarRoot(RootModel[int]):
+    """The wrapper's docstring, which its own root `Field` outranks."""
+
+    root: int = Field(description="The wrapper's own field.")
+
+
+class UndocumentedOverScalarWrapper(RootModel[OwnFieldScalarRoot]):
+    pass
+
+
+class DocumentedOverScalarWrapper(RootModel[OwnFieldScalarRoot]):
+    """The outer wrapper's docstring."""
+
+
+class UndocumentedOverDocumentedScalar(RootModel[DocumentedOverScalarWrapper]):
+    pass
+
+
+class DocumentedDescribedScalarRoot(
+    RootModel[Annotated[int, Field(description="The root's field.")]]
+):
+    """The wrapper's docstring."""
+
+
+class UndocumentedDescribedScalarRoot(
+    RootModel[Annotated[int, Field(description="The root's field.")]]
+):
+    pass
+
+
+@pytest.mark.parametrize(
+    ("wrapper", "description"),
+    [
+        (OwnFieldScalarRoot, "The wrapper's own field."),
+        (UndocumentedOverScalarWrapper, "The wrapper's own field."),
+        (DocumentedOverScalarWrapper, "The outer wrapper's docstring."),
+        (UndocumentedOverDocumentedScalar, "The outer wrapper's docstring."),
+        (DocumentedDescribedScalarRoot, "The wrapper's docstring."),
+        (UndocumentedDescribedScalarRoot, "The root's field."),
+    ],
+)
+def test_alias_description_is_read_outside_in(
+    wrapper: type[RootModel], description: str
+) -> None:
+    """A scalar-rooted RootModel reads its layers in the order a feature does."""
+    spec = extract_alias_spec(wrapper)
+
+    assert spec is not None
+    assert spec.description == description

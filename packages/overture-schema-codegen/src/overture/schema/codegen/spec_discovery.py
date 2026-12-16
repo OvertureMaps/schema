@@ -19,9 +19,8 @@ either output format.
 from __future__ import annotations
 
 import dataclasses
-import inspect
 import types
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from typing import Annotated, Union, get_args, get_origin
 
 from pydantic import BaseModel, RootModel
@@ -30,9 +29,9 @@ from pydantic.fields import FieldInfo
 from overture.schema.system.discovery import ModelKey
 from overture.schema.system.typing_util import alias_value, denoted_type
 
-from .extraction.docstring import clean_docstring
 from .extraction.model_extraction import extract_model
 from .extraction.newtype_extraction import extract_rootmodel_alias
+from .extraction.rootmodel_description import layer_descriptions
 from .extraction.specs import (
     ModelSpec,
     NewTypeSpec,
@@ -56,7 +55,7 @@ def extract_model_spec(key: ModelKey, entry: object) -> ModelSpec | None:
     extracted as what its root denotes, under the entry point's name: a
     union root as a `UnionSpec`, a model root as that model's `RecordSpec`.
     Its description is the first one its layers offer, outermost first
-    (`_layer_descriptions`), falling back to the root type's own.
+    (`layer_descriptions`), falling back to the root type's own.
     Returns None for any other entry, including a RootModel whose root is a
     scalar, a container or an optional union, which has no record structure
     -- extracting it as a `RecordSpec` would invent a spurious `root` column
@@ -76,7 +75,7 @@ def extract_model_spec(key: ModelKey, entry: object) -> ModelSpec | None:
     return dataclasses.replace(
         spec,
         name=name,
-        description=next(_layer_descriptions(entry), spec.description),
+        description=next(layer_descriptions(entry), spec.description),
     )
 
 
@@ -124,35 +123,6 @@ def _extract_feature(
             partitions=partitions,
         )
     return None
-
-
-def _layer_descriptions(root_model: type[RootModel]) -> Iterator[str]:
-    """Yield each description *root_model*'s layers offer, outermost first.
-
-    A layer offers a `Field` description declared on its own root, then its
-    docstring, then the description of a `Field` in its root annotation,
-    which describes the root rather than the wrapper. Pydantic merges the
-    annotation's `Field` into the root `FieldInfo`, so the layer's own is
-    the merged description where it differs from the annotation's. An alias
-    and an inline `Annotated` root cannot be told apart at runtime; both
-    count as the annotation's. Pydantic does not merge a `Field` inside a
-    `TypeAliasType` root, so that one is read from the alias's value.
-    """
-    layer: object = root_model
-    while is_rootmodel(layer):
-        root = layer.model_fields["root"]
-        aliased = alias_value(root.annotation)
-        declared = inspect.get_annotations(layer, eval_str=True).get("root")
-        if declared is None and aliased is not root.annotation:
-            declared = root.annotation
-        annotated = (
-            root.description
-            if declared is None
-            else FieldInfo.from_annotation(alias_value(declared)).description
-        )
-        own = root.description if root.description != annotated else None
-        yield from filter(None, (own, clean_docstring(layer.__doc__), annotated))
-        layer = aliased
 
 
 def _annotated_model(
