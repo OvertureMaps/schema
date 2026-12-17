@@ -1,9 +1,10 @@
 """Tests for pyspark constraint dispatch."""
 
 import re
+from typing import Any
 
 import pytest
-from annotated_types import Ge, Gt, Interval, Le, Lt, MultipleOf
+from annotated_types import Ge, Gt, Interval, Le, Lt, MultipleOf, Predicate
 from pydantic import Field, Strict
 
 from overture.schema.codegen.extraction.field import Primitive
@@ -23,6 +24,7 @@ from overture.schema.codegen.pyspark.constraint_dispatch import (
     RequireAnyOf,
     RequireAnyTrue,
     RequireIf,
+    UnsupportedConstraintError,
     dispatch_base_type,
     dispatch_constraint,
     dispatch_model_constraint,
@@ -31,6 +33,7 @@ from overture.schema.codegen.pyspark.constraint_dispatch import (
     model_constraint_function,
     normalize_anchor,
 )
+from overture.schema.system.field_constraint import FieldConstraint
 from overture.schema.system.field_constraint.collection import UniqueItemsConstraint
 from overture.schema.system.field_constraint.string import (
     CountryCodeAlpha2Constraint,
@@ -44,6 +47,7 @@ from overture.schema.system.model_constraint import (
     FieldEqCondition,
     ForbidIfConstraint,
     MinFieldsSetConstraint,
+    ModelConstraint,
     NoExtraFieldsConstraint,
     Not,
     RadioGroupConstraint,
@@ -231,28 +235,19 @@ class TestRawPydanticPatternDispatch:
 
     def test_compiled_pattern_unsupported_flag_raises_named(self) -> None:
         # An untranslatable flag must raise a clean, flag-naming error rather
-        # than the opaque "Unhandled constraint type" TypeError.
+        # than a generic UnsupportedConstraintError.
         (meta,) = Field(pattern=re.compile(r"^[a-z]+$", re.MULTILINE)).metadata
         with pytest.raises(NotImplementedError, match="MULTILINE"):
             dispatch_constraint(meta)
 
-    def test_plain_object_with_str_pattern_still_raises(self) -> None:
+    def test_plain_object_with_str_pattern_is_not_a_pattern(self) -> None:
         # A non-PydanticMetadata object that merely exposes a string
-        # `.pattern` must not be mistaken for raw pattern metadata: the
-        # fallback contract stays "raise on unhandled", so an unrelated
-        # future constraint can't be silently turned into a check_pattern.
+        # `.pattern` must not be mistaken for raw pattern metadata, so an
+        # unrelated object can't be silently turned into a check_pattern.
         class _Imposter:
             pattern = r"^[a-z]+$"
 
-        with pytest.raises(TypeError, match="Unhandled constraint type"):
-            dispatch_constraint(_Imposter())
-
-    def test_non_pattern_object_still_raises(self) -> None:
-        class _Unknown:
-            pass
-
-        with pytest.raises(TypeError, match="Unhandled constraint type"):
-            dispatch_constraint(_Unknown())
+        assert dispatch_constraint(_Imposter()) is None
 
 
 class TestPatternConstraintDispatch:
@@ -404,10 +399,63 @@ class TestPatternLabelAcronymHandling:
         assert desc.label == "json path"
 
 
-class TestUnknownConstraintFails:
-    def test_unknown_constraint_raises(self) -> None:
-        with pytest.raises(TypeError, match="Unhandled constraint"):
-            dispatch_constraint(object())
+class _DocumentationOnly:
+    """Annotated metadata Pydantic does not validate with."""
+
+
+class _ThirdPartyFieldConstraint(FieldConstraint):
+    def validate(self, value: object, info: object) -> None:
+        pass
+
+    def __get_pydantic_core_schema__(self, source: Any, handler: Any) -> Any:
+        return handler(source)
+
+
+class _ThirdPartyHook:
+    """Not a constraint class, but Pydantic validates with its hook."""
+
+    def __get_pydantic_core_schema__(self, source: Any, handler: Any) -> Any:
+        return handler(source)
+
+
+class _ThirdPartyClassHook:
+    """Used as metadata uninstantiated; Pydantic calls the classmethod hook."""
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: Any, handler: Any) -> Any:
+        return handler(source)
+
+
+class TestUnknownConstraint:
+    def test_documentation_only_metadata_is_skipped(self) -> None:
+        # Pydantic ignores it, so there is no check to generate or lose.
+        assert dispatch_constraint(_DocumentationOnly()) is None
+
+    @pytest.mark.parametrize(
+        ("constraint", "named_class"),
+        [
+            (_ThirdPartyFieldConstraint(), _ThirdPartyFieldConstraint),
+            (_ThirdPartyHook(), _ThirdPartyHook),
+            (_ThirdPartyClassHook, _ThirdPartyClassHook),
+            (Predicate(str.isupper), Predicate),
+        ],
+        ids=[
+            "field-constraint",
+            "core-schema-hook",
+            "class-valued-hook",
+            "annotated-types",
+        ],
+    )
+    def test_validating_metadata_raises_naming_it(
+        self, constraint: object, named_class: type
+    ) -> None:
+        name = f"{named_class.__module__}.{named_class.__qualname__}"
+        with pytest.raises(UnsupportedConstraintError, match=re.escape(name)):
+            dispatch_constraint(constraint)
+
+    def test_error_is_a_type_error(self) -> None:
+        with pytest.raises(TypeError):
+            dispatch_constraint(_ThirdPartyFieldConstraint())
 
 
 class TestModelConstraintDispatch:
@@ -560,9 +608,17 @@ class TestModelConstraintDispatch:
         c = NoExtraFieldsConstraint()
         assert dispatch_model_constraint(c, []) == ()
 
-    def test_unknown_model_constraint_raises(self) -> None:
-        with pytest.raises(TypeError, match="Unhandled model constraint"):
-            dispatch_model_constraint(object(), [])
+    def test_third_party_model_constraint_raises_naming_it(self) -> None:
+        class _Mine(ModelConstraint):
+            def describe(self) -> str:
+                return "Mine"
+
+            def validate_instance(self, model_instance: object) -> None:
+                pass
+
+        name = f"{_Mine.__module__}.{_Mine.__qualname__}"
+        with pytest.raises(UnsupportedConstraintError, match=re.escape(name)):
+            dispatch_model_constraint(_Mine(), [])
 
 
 class TestForbidIfFieldShapes:
