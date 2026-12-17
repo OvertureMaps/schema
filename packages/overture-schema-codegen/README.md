@@ -19,7 +19,7 @@ PySpark expressions) add renderers, not extraction logic.
 
 ```bash
 # Generate markdown documentation for all themes
-overture-codegen generate --format markdown --output-dir docs/schema/reference
+overture-codegen generate --format markdown --output-dir out/
 
 # Generate for a single theme
 overture-codegen generate --format markdown --tag overture:theme=buildings --output-dir out/

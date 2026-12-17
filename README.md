@@ -15,14 +15,11 @@ at [docs.overturemaps.org](https://docs.overturemaps.org/).__
 | `reference/examples/` | Feature instances that are **expected to validate** — one file per case, organized by theme. |
 | `reference/counterexamples/` | Feature instances that are **expected to fail**, most carrying the specific error they should raise. |
 | `tests/` | Tests that span packages, including the check that keeps the imports in these docs working. |
-| `docs/` | Source for the schema pages on docs.overturemaps.org, plus the versioning reference. |
-| `schema/` | **Deprecated.** The YAML JSON Schema — see [The YAML schema](#the-yaml-schema-deprecated). |
-| `examples/`, `counterexamples/` | **Deprecated.** Fixtures for the YAML schema, not the Pydantic models. |
+| `docs/` | The versioning and release reference. |
 
-Note the two sets of examples. `reference/examples/` and `reference/counterexamples/` are
-the current ones, exercised by the Python test suite. The top-level `examples/` and
-`counterexamples/` belong to the deprecated YAML schema. They overlap heavily but have
-drifted apart; when you add a case, add it under `reference/`.
+The schema reference on [docs.overturemaps.org/schema](https://docs.overturemaps.org/schema/)
+is generated from the Pydantic models by `overture-codegen`. To fix something there, change
+the model or its docstring here.
 
 ## Python packages
 
@@ -57,27 +54,23 @@ Run the tests affected by your changes, plus the quality checks, with:
 make check
 ```
 
-## The YAML schema (deprecated)
+## The YAML schema (removed)
 
-`schema/` holds the previous definition of the Overture schema as JSON Schema written in
-YAML, with `schema/schema.yaml` as its entry point. It is validated by `./test.sh` (which
-needs [`jv`](https://github.com/santhosh-tekuri/jsonschema)) against the top-level
-`examples/` and `counterexamples/`, wired up in
-[test-schema.yaml](.github/workflows/test-schema.yaml).
+Until December 2026 this repository also held the schema as JSON Schema written in YAML,
+under `schema/`, with its own fixtures in the top-level `examples/` and
+`counterexamples/`. It was deprecated in September 2026 with the 2.0 release of the Python
+packages and removed in December 2026. The `v2.0.0` tag is the last one that includes
+it, if you need to look at it again.
 
-**It is deprecated and scheduled for removal in December 2026.** It stays until then
-because docs.overturemaps.org still builds from it: the interactive schema blocks come
-from `schema/`, and the sample features come from `examples/`. See
-[docs/README.md](docs/README.md).
-
-**Until it is removed, backward-compatible changes belong in both places.** A change to
-the published data should land in the Pydantic models *and* in the YAML, so the two
-definitions stay in step for as long as both are live.
+If you consumed the YAML as JSON Schema, use `overture-schema.json` instead. It's attached
+to every release of the umbrella `overture-schema` package, and you can generate it
+yourself with `overture-schema json-schema --tag overture`. See
+[docs/versioning.md](docs/versioning.md).
 
 ## Project history
 
-The schema working group opened this repository in January 2023, and the artifacts of
-every phase of development are still here. 
+The schema working group opened this repository in January 2023. Its git history holds
+the artifacts of every phase of development.
 
 | | |
 |---|---|
@@ -88,7 +81,8 @@ every phase of development are still here.
 | **Jul 2025** | Pydantic rewrite begins.
 | **Nov 2025** | `packages/` are merged to main. The Pydantic schema and the YAML schema are developed in parallel. |
 | **Aug 2026** | Repository docs consolidated into the guides listed above. |
-| **Dec 2026** | `schema/`, `examples/`, and `counterexamples/` scheduled for removal. |
+| **Sep 2026** | Version 2.0 of the Python packages is published to PyPI, and the YAML schema is deprecated. |
+| **Dec 2026** | `schema/`, `examples/`, `counterexamples/`, and `test.sh` are removed. |
 
 1,788 commits from 71 contributors.
 
