@@ -17,6 +17,7 @@ from ..extraction.field import FieldShape, Primitive
 from ..extraction.field_walk import has_array_layer, terminal_of
 from ..extraction.specs import ModelSpec
 from ..extraction.type_registry import primitive_spark_category
+from ._paths import join_path
 from ._primitive_fill import PRIMITIVE_FILL_TABLE
 from ._render_common import (
     disambiguate,
@@ -24,6 +25,7 @@ from ._render_common import (
     jinja_env,
     model_check_rows,
     py_literal,
+    py_str,
     schema_const_name,
 )
 from .check_ir import (
@@ -497,7 +499,8 @@ def _render_conditional_mutation_call(
     suffix = ", " + ", ".join(kwarg_parts) if kwarg_parts else ""
     return (
         f"{mutation_fn}(row, {fields_repr}, "
-        f"{py_literal(parsed.field_name)}, {py_literal(parsed.value)}{suffix})"
+        f"{py_literal(join_path(parsed.field_name))}, "
+        f"{py_literal(parsed.value)}{suffix})"
     )
 
 
@@ -513,7 +516,8 @@ def _render_require_any_true_mutation_call(
     """
     parsed = [require_bool_field_eq(c) for c in desc.conditions]
     items = ", ".join(
-        f"{py_literal(p.field_name)}: {py_literal(not p.value)}" for p in parsed
+        f"{py_literal(name)}: {py_literal(not p.value)}"
+        for name, p in zip(desc.field_names, parsed, strict=True)
     )
     return f"{mutation_fn}(row, {{{items}}})"
 
@@ -559,7 +563,7 @@ def _composite_element_path_kwargs(target: Iterated) -> list[str]:
                 f"element_path cannot target a map key (target={target!r}); a "
                 "model-level constraint on a map key is not representable as a row"
             )
-    return [f'element_path="{target}"']
+    return [f"element_path={py_str(str(target))}"]
 
 
 def _array_first_map_kwargs(target: Iterated) -> list[str] | None:
@@ -600,7 +604,7 @@ def _map_kwargs(target: Iterated, mutation_fn: str, *, allow_leaf: bool) -> list
         )
     if target.iter_struct_paths:
         return _composite_element_path_kwargs(target)
-    kwargs = [f'map_path="{target.outer_column}"']
+    kwargs = [f"map_path={py_str(target.outer_column)}"]
     leaf = target.leaf
     if leaf:
         if not allow_leaf:
@@ -612,7 +616,7 @@ def _map_kwargs(target: Iterated, mutation_fn: str, *, allow_leaf: bool) -> list
                 f"multi-segment map-value leaf {leaf!r} not supported by "
                 f"{mutation_fn} (struct_path must be a single segment)"
             )
-        kwargs.append(f'struct_path="{leaf[0]}"')
+        kwargs.append(f"struct_path={py_str(leaf[0])}")
     return kwargs
 
 
@@ -626,7 +630,7 @@ def _struct_nested_kwargs(target: Direct) -> list[str]:
     mutation to the constrained model, mirroring how iterated targets pass
     `array_path` / `map_path`.
     """
-    return [f'element_path="{target}"'] if target.segments else []
+    return [f"element_path={py_str(str(target))}"] if target.segments else []
 
 
 def _iter_kwargs_leaf(check: ModelCheck, mutation_fn: str) -> list[str]:
@@ -655,14 +659,14 @@ def _iter_kwargs_leaf(check: ModelCheck, mutation_fn: str) -> list[str]:
             f"(inner struct paths={target.iter_struct_paths!r})"
         )
 
-    kwargs = [f'array_path="{target.outer_column}"']
+    kwargs = [f"array_path={py_str(target.outer_column)}"]
     if target.leaf:
         if len(target.leaf) > 1:
             raise ValueError(
                 f"multi-segment leaf_path {target.leaf!r} not supported by "
                 f"{mutation_fn} (struct_path must be a single segment)"
             )
-        kwargs.append(f'struct_path="{target.leaf[0]}"')
+        kwargs.append(f"struct_path={py_str(target.leaf[0])}")
     return kwargs
 
 
@@ -689,7 +693,7 @@ def _iter_kwargs_inner(check: ModelCheck, mutation_fn: str) -> list[str]:
             f"{mutation_fn} does not accept struct_path (leaf_path={target.leaf!r})"
         )
 
-    kwargs = [f'array_path="{target.outer_column}"']
+    kwargs = [f"array_path={py_str(target.outer_column)}"]
     if target.iter_struct_paths:
         if len(target.iter_struct_paths) > 1:
             raise ValueError(
@@ -702,5 +706,6 @@ def _iter_kwargs_inner(check: ModelCheck, mutation_fn: str) -> list[str]:
                 f"(target={target!r}); nested-iteration arrays without "
                 f"intermediate struct fields cannot be addressed via inner_array_path"
             )
-        kwargs.append(f'inner_array_path="{".".join(target.iter_struct_paths[0])}"')
+        inner = join_path(*target.iter_struct_paths[0])
+        kwargs.append(f"inner_array_path={py_str(inner)}")
     return kwargs

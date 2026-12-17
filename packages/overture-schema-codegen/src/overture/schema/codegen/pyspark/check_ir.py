@@ -25,6 +25,7 @@ from overture.schema.system.field_path import (
     StructSegment,
 )
 
+from ._paths import path_names
 from .constraint_dispatch import (
     ExpressionDescriptor,
     ForbidIf,
@@ -66,8 +67,8 @@ Guard: TypeAlias = ColumnGuard | ElementGuard
 
 
 def _top_level(name: str) -> str:
-    """Strip a dotted field name to its top-level column."""
-    return name.split(".", 1)[0]
+    """Strip a path string (`join_path`) to its top-level column."""
+    return path_names(name)[0]
 
 
 def _path_top_column(path: FieldPath) -> str | None:

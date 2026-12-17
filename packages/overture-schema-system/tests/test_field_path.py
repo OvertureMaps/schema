@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 
 import pytest
@@ -591,3 +592,181 @@ class TestParseRejectsEmptyParts:
     def test_error_includes_input_string(self, encoded: str) -> None:
         with pytest.raises(ValueError, match=re.escape(repr(encoded))):
             parse(encoded)
+
+
+class TestQuotedNames:
+    """A segment name that is path syntax is written in backticks and read back."""
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "@spider",
+            "addr:country",
+            "a-b c/d",
+            "height_range",
+            "caf\u00e9",
+            "x\u00b2",
+            'a"b',  # quotes and backslashes are not path syntax
+            "a\\b",
+        ],
+    )
+    def test_names_without_path_syntax_are_written_bare(self, name: str) -> None:
+        path = Direct(segments=(StructSegment(name=name),))
+        assert str(path) == name
+
+    @pytest.mark.parametrize(
+        ("name", "written"),
+        [
+            ("a.b", "`a.b`"),
+            ("a`b", "`a``b`"),
+            ("`", "````"),
+            ("a[]", "`a[]`"),
+            ("a{key}", "`a{key}`"),
+            ("a[b", "`a[b`"),
+        ],
+    )
+    def test_str_of_a_name_that_is_path_syntax(self, name: str, written: str) -> None:
+        assert str(Direct(segments=(StructSegment(name=name),))) == written
+
+    @pytest.mark.parametrize(
+        "names",
+        [
+            ("a.b",),
+            ("a.b", "c.d"),
+            ("parent", "a.b"),
+            ("a`b", "c``d"),
+            ("`", "a.`"),
+            ("a[]", "b{key}", "c{value}"),
+            ('a"b', "a\\b", "a b"),
+            ("x\u00b2", "\ufb01x"),
+        ],
+    )
+    def test_direct_round_trip(self, names: tuple[str, ...]) -> None:
+        path = Direct(segments=tuple(StructSegment(name=n) for n in names))
+        assert parse(str(path)) == path
+
+    def test_dotted_name_is_one_segment(self) -> None:
+        assert parse("`a.b`") == Direct(segments=(StructSegment(name="a.b"),))
+        assert parse("a.b") == Direct(
+            segments=(StructSegment(name="a"), StructSegment(name="b"))
+        )
+
+    def test_iterated_round_trip_with_quoted_names(self) -> None:
+        path = Iterated(
+            segments=(
+                StructSegment(name="p.q"),
+                ArraySegment(name="a.b"),
+                ArraySegment(),
+                MapSegment(name="", projection=MapProjection.VALUE),
+                StructSegment(name="c`d"),
+            )
+        )
+
+        assert str(path) == "`p.q`.`a.b`[][]{value}.`c``d`"
+        assert parse(str(path)) == path
+
+    def test_map_named_with_path_syntax_round_trips(self) -> None:
+        path = Iterated(
+            segments=(MapSegment(name="m{key}", projection=MapProjection.KEY),)
+        )
+
+        assert str(path) == "`m{key}`{key}"
+        assert parse(str(path)) == path
+
+    def test_outer_column_quotes_each_segment(self) -> None:
+        path = Iterated(
+            segments=(
+                StructSegment(name="p.q"),
+                ArraySegment(name="a.b"),
+                StructSegment(name="after"),
+            )
+        )
+
+        assert path.outer_column == "`p.q`.`a.b`"
+
+    def test_outer_column_of_plain_names_is_unchanged(self) -> None:
+        path = parse("names.rules[].value")
+
+        assert isinstance(path, Iterated)
+        assert path.outer_column == "names.rules"
+
+    def test_leaf_and_struct_paths_keep_the_unquoted_names(self) -> None:
+        path = parse("`a.b`[].`c.d`.e")
+
+        assert isinstance(path, Iterated)
+        assert path.leaf == ("c.d", "e")
+
+    @pytest.mark.parametrize("encoded", ["`a", "`a.b", "x.`a", "`a``"])
+    def test_unterminated_backtick_is_rejected(self, encoded: str) -> None:
+        with pytest.raises(ValueError, match="backtick"):
+            parse(encoded)
+
+    @pytest.mark.parametrize("encoded", ["`a`x", "`a`[]x", "``", "`a`b`"])
+    def test_malformed_quoted_names_are_rejected(self, encoded: str) -> None:
+        with pytest.raises(ValueError, match="quoted name|empty name"):
+            parse(encoded)
+
+    @pytest.mark.parametrize(
+        ("encoded", "names"),
+        [
+            ("a`", ("a`",)),
+            ("a`b", ("a`b",)),
+            ("a`b`", ("a`b`",)),
+            ("a`.b`.c", ("a`", "b`", "c")),
+        ],
+    )
+    def test_backtick_is_literal_unless_it_opens_a_part(
+        self, encoded: str, names: tuple[str, ...]
+    ) -> None:
+        """Paths written before quoting existed read exactly as they did."""
+        assert tuple(s.name for s in parse(encoded).segments) == names
+
+    def test_a_lone_star_is_quoted(self) -> None:
+        """Spark reads a bare `F.col("*")` as every column."""
+        assert str(Direct(segments=(StructSegment(name="*"),))) == "`*`"
+        assert str(Direct(segments=(StructSegment(name="a*b"),))) == "`a*b`"
+        assert parse("`*`").segments == (StructSegment(name="*"),)
+
+    def test_an_empty_name_is_not_the_empty_path(self) -> None:
+        """Written as two backticks, which `parse` rejects as an empty name."""
+        assert str(Direct(segments=(StructSegment(name=""),))) == "``"
+        assert str(Direct(segments=())) == ""
+        with pytest.raises(ValueError, match="empty name"):
+            parse("``")
+
+    def test_every_short_path_over_a_hostile_alphabet_round_trips(self) -> None:
+        """All struct paths of up to 3 segments built from awkward pieces.
+
+        Each piece is a name that needs quoting, a name that must stay bare, or
+        a bare-looking name that contains a Spark-significant character.
+        """
+        pieces = ["a", "b.c", "`", "``", "x`y", "[", "]", "{key}", "*", "a b", "é", '"']
+        for depth in (1, 2, 3):
+            for names in itertools.product(pieces, repeat=depth):
+                path = Direct(segments=tuple(StructSegment(name=n) for n in names))
+                assert parse(str(path)) == path, names
+
+    def test_every_iterated_path_over_a_hostile_alphabet_round_trips(self) -> None:
+        pieces = ["a", "b.c", "`", "x`y", "[", "{key}", "*", "a b"]
+        containers = [
+            lambda n: ArraySegment(name=n),
+            lambda n: MapSegment(name=n, projection=MapProjection.KEY),
+            lambda n: MapSegment(name=n, projection=MapProjection.VALUE),
+        ]
+        for outer, container, leaf in itertools.product(pieces, containers, pieces):
+            path = Iterated(
+                segments=(
+                    StructSegment(name=outer),
+                    container(outer + "!"),
+                    ArraySegment(name=""),
+                    StructSegment(name=leaf),
+                )
+            )
+            assert parse(str(path)) == path, (outer, leaf)
+
+    def test_error_includes_input_string(self) -> None:
+        with pytest.raises(ValueError, match=re.escape(repr("`a"))):
+            parse("`a")
+
+    def test_coerce_parses_a_quoted_string(self) -> None:
+        assert coerce("`a.b`") == Direct(segments=(StructSegment(name="a.b"),))

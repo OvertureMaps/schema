@@ -21,6 +21,7 @@ Concerns:
 from __future__ import annotations
 
 import functools
+import json
 import re
 from collections import Counter
 from collections.abc import Hashable, Iterable
@@ -49,6 +50,7 @@ __all__ = [
     "map_runtime_helper",
     "model_check_rows",
     "py_literal",
+    "py_str",
     "sanitize_field_name",
     "schema_const_name",
     "tuple_literal",
@@ -114,6 +116,7 @@ def jinja_env() -> Environment:
         autoescape=False,
     )
     env.filters["py_literal"] = py_literal
+    env.filters["py_str"] = py_str
     return env
 
 
@@ -139,6 +142,29 @@ def tuple_literal(rendered_items: Iterable[str]) -> str:
     items = list(rendered_items)
     joined = ", ".join(items)
     return f"({joined},)" if len(items) == 1 else f"({joined})"
+
+
+def py_str(value: str) -> str:
+    """Render *value* as a double-quoted Python string literal.
+
+    Use this for a name written into generated source, such as the `x` of
+    `F.col("x")`, `el["x"]` or `StructField("x", ...)`. It escapes the quote,
+    the backslash and every character that `str.isprintable` rejects (control
+    characters, DEL, bidirectional overrides, line and paragraph separators),
+    so a field name that has one cannot end the literal early, change its
+    value, or make the generated file read differently from how it runs.
+    Printable non-ASCII text such as `café` stays as written. A name without
+    those characters renders as `"name"`, which is why this is not
+    `py_literal`: that one leaves quote style to `ruff format`.
+    """
+    encoded = json.dumps(value, ensure_ascii=False)
+    return "".join(c if c.isprintable() else _escape_character(c) for c in encoded)
+
+
+def _escape_character(char: str) -> str:
+    """Return the Python escape sequence for *char*."""
+    code = ord(char)
+    return f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
 
 
 def py_literal(value: object) -> str:
@@ -173,14 +199,29 @@ def check_name(function: str, override: str | None = None) -> str:
     return function.removeprefix(_CHECK_PREFIX)
 
 
-# Collapses runs of path punctuation (`.`, `[`, `]`, `{`, `}`, `_`) to a
-# single `_` for identifier sanitization (e.g. `names.common{key}` ->
-# `names_common_key`).
-_PATH_SEPARATOR_RUN = re.compile(r"[.\[\]{}_]+")
+# Collapses runs of `_` and of every character that is not an ASCII letter or
+# digit to a single `_` for identifier sanitization. That covers the path
+# punctuation (`.`, `[`, `]`, `{`, `}`) and any other character a wire name can
+# carry (e.g. `names.common{key}` -> `names_common_key`, `addr:country` ->
+# `addr_country`, `@spider` -> `spider`).
+#
+# The class is ASCII on purpose. A Unicode-aware `\W` keeps characters that
+# `\w` accepts but identifiers do not (`x²`), and Python NFKC-normalizes
+# identifiers, so `ﬁx` and `fix` would name one function and the second `def`
+# would replace the first. Dropping non-ASCII characters costs only a less
+# readable private name. Violation labels are not affected: they carry the
+# field's path string, which keeps the original name (in backticks when the
+# name contains path syntax).
+_PATH_SEPARATOR_RUN = re.compile(r"[^0-9A-Za-z]+")
 
 
 def sanitize_field_name(field: str) -> str:
-    """Convert an encoded field-path string to a valid Python identifier fragment."""
+    """Convert an encoded field-path string to a valid Python identifier fragment.
+
+    The result contains only ASCII letters, digits and `_`. Distinct names can
+    sanitize to the same fragment (`a:b` and `a_b`, `café` and `caf`), so a
+    caller that needs unique identifiers must disambiguate the results.
+    """
     return _PATH_SEPARATOR_RUN.sub("_", field).strip("_")
 
 

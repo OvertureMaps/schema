@@ -35,6 +35,7 @@ from overture.schema.codegen.pyspark.test_data.base_row import (
 )
 from overture.schema.codegen.pyspark.test_renderer import (
     _fill_value_literal,
+    _map_kwargs,
 )
 from overture.schema.codegen.pyspark.test_renderer import (
     render_test_module as _real_render_test_module,
@@ -45,7 +46,14 @@ from overture.schema.system.field_constraint.string import (
     NoWhitespaceConstraint,
     StrippedConstraint,
 )
-from overture.schema.system.field_path import Direct, Iterated, parse
+from overture.schema.system.field_path import (
+    Direct,
+    Iterated,
+    MapProjection,
+    MapSegment,
+    StructSegment,
+    parse,
+)
 from overture.schema.system.geometric.geom import GeometryType
 from overture.schema.system.model_constraint import (
     FieldEqCondition,
@@ -1635,3 +1643,25 @@ class TestPrimitiveFillTableConsistency:
             assert type(result) is type(runtime_value), (
                 f"category {category!r} runtime type mismatch"
             )
+
+
+class TestMapKwargsForOddNames:
+    """`struct_path` and `map_path` carry the names as they are, escaped."""
+
+    def test_map_path_is_quoted_and_struct_path_is_plain(self) -> None:
+        target = Iterated(
+            segments=(
+                MapSegment(name="m.n\\no", projection=MapProjection.VALUE),
+                StructSegment(name='v.w"x'),
+            )
+        )
+
+        kwargs = _map_kwargs(target, "mutate_require_any_of", allow_leaf=True)
+
+        # `literal_eval` reads each literal back, so an unescaped quote or
+        # backslash would change the value.
+        values = {
+            key: ast.literal_eval(value)
+            for key, value in (kwarg.split("=", 1) for kwarg in kwargs)
+        }
+        assert values == {"map_path": "`m.n\\no`", "struct_path": 'v.w"x'}

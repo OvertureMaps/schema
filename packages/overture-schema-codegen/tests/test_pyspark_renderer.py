@@ -2,6 +2,7 @@
 
 import ast
 import re
+import unicodedata
 from enum import Enum
 from typing import Annotated, Literal, Self, Union
 
@@ -25,6 +26,8 @@ from overture.schema.codegen.pyspark._render_common import (
     field_check_rows,
     jinja_env,
     model_check_rows,
+    py_str,
+    sanitize_field_name,
     schema_const_name,
 )
 from overture.schema.codegen.pyspark.check_builder import build_checks
@@ -46,12 +49,16 @@ from overture.schema.codegen.pyspark.constraint_dispatch import (
 )
 from overture.schema.codegen.pyspark.renderer import (
     _render_check_function_context,
+    _render_column_gate,
+    _render_field_ref,
     _render_model_constraint_function_context,
+    _render_variant_expr,
     render_model_module,
 )
 from overture.schema.codegen.pyspark.schema_builder import SchemaField, build_schema
 from overture.schema.system.field_path import (
     Direct,
+    StructSegment,
     parse,
 )
 from overture.schema.system.geometric import (
@@ -1944,3 +1951,238 @@ class TestLiteralAlternativesRendering:
         assert "except_literals" in source
         # check_required is not wrapped: it is not threaded with allow_literals.
         assert 'except_literals(F.col("data_url"), check_required(' not in source
+
+
+class TestSanitizeFieldName:
+    """`sanitize_field_name` turns a wire name or field path into an identifier fragment."""
+
+    def test_every_code_point_sanitizes_to_an_ascii_identifier_fragment(self) -> None:
+        """Property over all of Unicode: what `def` and `check_...` names are built from.
+
+        The fragment must be ASCII, so Python's NFKC identifier normalization
+        cannot merge two functions (`\ufb01x` and `fix`), and must stay a valid
+        identifier when placed after a letter.
+        """
+        step = 4096
+        for start in range(0, 0x110000, step):
+            chunk = "".join(chr(cp) for cp in range(start, min(start + step, 0x110000)))
+            fragment = sanitize_field_name("x" + chunk)
+            assert fragment.isascii()
+            assert re.fullmatch(r"[0-9A-Za-z_]+", fragment), f"block at U+{start:04X}"
+            assert fragment.isidentifier()
+            assert unicodedata.normalize("NFKC", fragment) == fragment
+
+    @pytest.mark.parametrize(
+        ("field", "expected"),
+        [
+            ("names.common{key}", "names_common_key"),
+            ("sources[].dataset", "sources_dataset"),
+            ("height_range", "height_range"),
+            ("__leading_and_trailing__", "leading_and_trailing"),
+        ],
+    )
+    def test_path_punctuation_is_unchanged(self, field: str, expected: str) -> None:
+        assert sanitize_field_name(field) == expected
+
+    @pytest.mark.parametrize(
+        ("field", "expected"),
+        [
+            ("@spider", "spider"),
+            ("addr:country", "addr_country"),
+            ("height:range", "height_range"),
+            ("brand:wikidata", "brand_wikidata"),
+            ("a-b c/d", "a_b_c_d"),
+        ],
+    )
+    def test_characters_that_are_not_identifier_characters(
+        self, field: str, expected: str
+    ) -> None:
+        assert sanitize_field_name(field) == expected
+
+    @pytest.mark.parametrize(
+        ("field", "expected"),
+        [
+            ("x\u00b2", "x"),  # superscript two: `\w` matches it, identifiers do not
+            ("caf\u00e9", "caf"),
+            ("\ufb01x", "x"),  # `fi` ligature: NFKC-normalizes to `fi`
+            ("fix", "fix"),
+            ("\u540d\u524d", ""),
+        ],
+    )
+    def test_non_ascii_characters_are_dropped(self, field: str, expected: str) -> None:
+        assert sanitize_field_name(field) == expected
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "@spider",
+            "addr:country",
+            "a-b c/d",
+            "x{k}[]",
+            "x\u00b2",
+            "caf\u00e9",
+            "\ufb01x",
+            "\u540d\u524d",
+        ],
+    )
+    def test_result_can_be_part_of_a_function_name(self, field: str) -> None:
+        name = f"_{sanitize_field_name(field)}_check"
+        assert name.isidentifier()
+        assert name.isascii()
+        assert unicodedata.normalize("NFKC", name) == name
+
+
+class TestPyStr:
+    """`py_str` writes a name as a double-quoted literal that evaluates back to it."""
+
+    @pytest.mark.parametrize(
+        "name", ["x", "@spider", "addr:country", "names.common", "a b", "caf\u00e9"]
+    )
+    def test_ordinary_names_are_just_quoted(self, name: str) -> None:
+        assert py_str(name) == f'"{name}"'
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            'a"b',
+            "a\\b",
+            'a\\"b',
+            "a\nb",
+            "a\tb",
+            "a\x00b",
+            "a'b",
+            "`a.b`",
+            "\ufb01x",
+            "\U0001f600",
+            "",
+            '"',
+            "\\",
+        ],
+    )
+    def test_literal_evaluates_back_to_the_name(self, name: str) -> None:
+        assert ast.literal_eval(py_str(name)) == name
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "a\u202eb",  # right-to-left override (Trojan Source)
+            "a\u2066b",  # left-to-right isolate
+            "a\x7fb",  # DEL
+            "a\x85b",  # C1 control
+            "a\u2028b",  # line separator
+            "a\u2029b",  # paragraph separator
+            "a\u200bb",  # zero-width space
+            "a\u00a0b",  # no-break space
+            "a\U000e0001b",  # language tag, outside the BMP
+        ],
+    )
+    def test_characters_that_do_not_print_are_escaped(self, name: str) -> None:
+        literal = py_str(name)
+
+        assert literal.isprintable()
+        assert ast.literal_eval(literal) == name
+
+    def test_every_code_point_evaluates_back_and_prints(self) -> None:
+        """Property over all of Unicode, in chunks so a failure names its character."""
+        step = 4096
+        for start in range(0, 0x110000, step):
+            chunk = "".join(chr(cp) for cp in range(start, min(start + step, 0x110000)))
+            literal = py_str(chunk)
+            if literal.isprintable() and ast.literal_eval(literal) == chunk:
+                continue
+            for char in chunk:
+                single = py_str(char)
+                assert single.isprintable(), f"U+{ord(char):04X} is written raw"
+                assert ast.literal_eval(single) == char, f"U+{ord(char):04X}"
+
+    def test_quote_and_backslash_are_escaped(self) -> None:
+        assert py_str('a"b') == '"a\\"b"'
+        assert py_str("a\\b") == '"a\\\\b"'
+
+    def test_literal_stays_on_one_line(self) -> None:
+        assert "\n" not in py_str("a\nb")
+
+
+class TestFieldReferences:
+    """`_render_field_ref` turns a path string into a Spark column or element access."""
+
+    @staticmethod
+    def _ref(
+        path: str,
+        *,
+        in_array: bool,
+        struct_path: tuple[str, ...] = (),
+        column_prefix: tuple[str, ...] = (),
+    ) -> str:
+        return _render_field_ref(
+            path,
+            in_array=in_array,
+            struct_path=struct_path,
+            column_prefix=column_prefix,
+        )
+
+    @pytest.mark.parametrize(
+        ("path", "expected"),
+        [
+            ("subtype", 'F.col("subtype")'),
+            ("@spider", 'F.col("@spider")'),
+            ("struct.leaf", 'F.col("struct.leaf")'),
+            ("`a.b`", 'F.col("`a.b`")'),
+            ('a"b', 'F.col("a\\"b")'),
+            ("a\\b", 'F.col("a\\\\b")'),
+        ],
+    )
+    def test_top_level_reference(self, path: str, expected: str) -> None:
+        assert self._ref(path, in_array=False) == expected
+
+    def test_column_prefix_is_quoted_per_segment(self) -> None:
+        ref = self._ref("`a.b`", in_array=False, column_prefix=("p.q", "r"))
+
+        assert ref == 'F.col("`p.q`.r.`a.b`")'
+
+    @pytest.mark.parametrize(
+        ("path", "struct_path", "expected"),
+        [
+            ("subtype", (), 'el["subtype"]'),
+            ("struct.leaf", (), 'el["struct"]["leaf"]'),
+            ("`a.b`", (), 'el["a.b"]'),
+            ("`a.b`.c", ("inner",), 'el["inner"]["a.b"]["c"]'),
+            ('a"b', (), 'el["a\\"b"]'),
+        ],
+    )
+    def test_element_reference(
+        self, path: str, struct_path: tuple[str, ...], expected: str
+    ) -> None:
+        ref = self._ref(path, in_array=True, struct_path=struct_path)
+
+        assert ref == expected
+
+    @staticmethod
+    def _strings(source: str) -> set[str]:
+        """Return the string constants in the expression *source*."""
+        return {
+            node.value
+            for node in ast.walk(ast.parse(source, mode="eval"))
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        }
+
+    def test_variant_discriminator_column(self) -> None:
+        source = _render_variant_expr("expr", ("a",), 'ty"pe.x', in_array=False)
+
+        assert '`ty"pe.x`' in self._strings(source)
+        assert 'ty"pe.x' not in self._strings(source)
+
+    def test_variant_discriminator_element(self) -> None:
+        source = _render_variant_expr("expr", ("a",), 'ty"pe.x', in_array=True)
+
+        assert 'ty"pe.x' in self._strings(source)
+        assert '`ty"pe.x`' not in self._strings(source)
+
+    def test_column_gate_quotes_each_segment(self) -> None:
+        gate = Direct(
+            segments=(StructSegment(name='p"q.r'), StructSegment(name="s\\t"))
+        )
+
+        source = _render_column_gate("expr", gate)
+
+        assert self._strings(source) == {'`p"q.r`.s\\t'}

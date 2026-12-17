@@ -17,6 +17,7 @@ from overture.schema.system.field_path import (
 )
 from overture.schema.system.geometric import GeometryType
 
+from ._paths import join_path, path_names
 from ._render_common import (
     FieldCheckRow,
     ModelCheckRow,
@@ -25,6 +26,7 @@ from ._render_common import (
     map_runtime_helper,
     model_check_rows,
     py_literal,
+    py_str,
     sanitize_field_name,
     schema_const_name,
     tuple_literal,
@@ -116,7 +118,7 @@ def _render_condition(
     `F.col("details.subtype")`.
     """
     ref = _render_field_ref(
-        parsed.field_name,
+        join_path(parsed.field_name),
         in_array=in_array,
         struct_path=struct_path,
         var=var,
@@ -145,18 +147,21 @@ def _render_field_ref(
 ) -> str:
     """Render a field reference as F.col("x"), el["x"], or el["struct"]["x"].
 
-    `F.col` accepts dotted names directly so the top-level form keeps
-    `field_name` intact. `column_prefix` names the struct segments the model
-    was reached through (a struct-nested model constraint at
-    `Direct('details')`), so its fields resolve to `F.col("details.foo")`; it
-    is empty for a row-root constraint. The in-array form descends a struct via
-    `el[...]`, which requires the dotted name to be split into segments before
-    applying `struct_path` and the field's own parts.
+    `field_name` is a path string (`join_path`): one field name, or `a.b` for
+    field `b` of struct `a`; a name that is itself path syntax is in backticks.
+    `F.col` reads that syntax, so the top-level form joins `column_prefix`
+    and the path's segments, each quoted as needed. `column_prefix` names the
+    struct segments the model was reached through (a struct-nested model
+    constraint at `Direct('details')`), so its fields resolve to
+    `F.col("details.foo")`; it is empty for a row-root constraint. The
+    in-array form descends a struct via `el[...]`, which takes each segment
+    name as a string, so the path is split into segments before applying
+    `struct_path` and the field's own parts.
     """
     if not in_array:
-        qualified = ".".join((*column_prefix, field_name))
-        return f'F.col("{qualified}")'
-    parts = (*struct_path, *field_name.split("."))
+        qualified = join_path(*column_prefix, *path_names(field_name))
+        return f"F.col({py_str(qualified)})"
+    parts = (*struct_path, *path_names(field_name))
     return _element_accessor(var, parts)
 
 
@@ -213,7 +218,7 @@ def _render_expr_call(
 
 def _element_accessor(var: str, path: tuple[str, ...]) -> str:
     """Build bracket-notation accessor like `el["foo"]["bar"]`."""
-    return var + "".join(f'["{p}"]' for p in path)
+    return var + "".join(f"[{py_str(p)}]" for p in path)
 
 
 def _iter_var_name(idx: int, total: int) -> str:
@@ -285,8 +290,8 @@ class RenderFrame:
 
     @property
     def column(self) -> str:
-        """Dotted `F.col(...)` name for the outermost frame."""
-        return ".".join((*self.prefix_structs, self.segment.name))
+        """Path string for the outermost frame's `F.col(...)` column."""
+        return join_path(*self.prefix_structs, self.segment.name)
 
 
 def _render_frames(target: Iterated) -> tuple[RenderFrame, ...]:
@@ -361,7 +366,7 @@ def _wrap_in_iteration(
             inner = _wrap_element_gate(inner, frame.var_name, gate_parts)
         return f"{frame.helper_name}({accessor}, lambda {frame.var_name}: {inner})"
 
-    return build(0, f'"{frames[0].column}"')
+    return build(0, py_str(frames[0].column))
 
 
 def _render_iterated_check_expr(
@@ -405,16 +410,16 @@ def _render_variant_expr(
     """Wrap an expression in F.when(...).isin() gating for union variant fields."""
     values_repr = py_literal(list(variant_values))
     disc_ref = (
-        f'{var}["{discriminator_field}"]'
+        f"{var}[{py_str(discriminator_field)}]"
         if in_array
-        else f'F.col("{discriminator_field}")'
+        else f"F.col({py_str(join_path(discriminator_field))})"
     )
     return f"F.when({disc_ref}.isin({values_repr}), {inner_expr})"
 
 
 def _render_column_gate(expr: str, gate: FieldPath) -> str:
     """Wrap an expression in F.when(gate.isNotNull(), ...) for nullable parent gating."""
-    return f'F.when(F.col("{gate}").isNotNull(), {expr})'
+    return f"F.when(F.col({py_str(str(gate))}).isNotNull(), {expr})"
 
 
 def _model_check_func_name(check: ModelCheck, idx: int) -> str:
@@ -456,7 +461,7 @@ def _render_check_expr(check: Check, descriptor_idx: int) -> str:
 
     match check.target:
         case Direct():
-            expr = _render_expr_call(desc, f'F.col("{check.target}")')
+            expr = _render_expr_call(desc, f"F.col({py_str(str(check.target))})")
             if desc.gate:
                 expr = _render_column_gate(expr, desc.gate)
         case Iterated():
@@ -586,7 +591,7 @@ def _render_model_constraint_function_context(row: ModelCheckRow) -> dict[str, o
             conds_list = (
                 "[" + ", ".join(_condition_ref(p) for p in parsed_conditions) + "]"
             )
-            names_list = py_literal([p.field_name for p in parsed_conditions])
+            names_list = py_literal(list(desc.field_names))
             inner_expr = f"{fn}({conds_list}, {names_list})"
         case RequireIf() | ForbidIf():
             target_name = desc.field_names[0]

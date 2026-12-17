@@ -19,6 +19,7 @@ from ..extraction.field import (
 from ..extraction.field_walk import enum_source
 from ..extraction.specs import FieldSpec, ModelSpec, UnionSpec
 from ..extraction.type_registry import get_type_mapping
+from ._render_common import py_str
 
 __all__ = [
     "SHARED_TYPE_REFS",
@@ -137,7 +138,8 @@ def _struct_type_expr(fields: list[FieldSpec]) -> str:
             "extraction problem."
         )
     parts = [
-        f'StructField("{f.name}", {_shape_to_spark(f.shape)}, True)' for f in fields
+        f"StructField({py_str(f.name)}, {_shape_to_spark(f.shape)}, True)"
+        for f in fields
     ]
     return f"StructType([{', '.join(parts)}])"
 
