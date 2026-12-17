@@ -226,10 +226,24 @@ registry lookups remain stable when two distinct types share a name.
 
 Output paths derive from the source Python module path relative to a computed schema
 root (`compute_schema_root()` finds the longest common prefix of all entry point module
-paths). `compute_output_dir()` maps a Python module to an output directory. Feature
-models land in their module-derived directory. Supplementary types land at their own
-module-derived path, with a `types/` segment inserted when they fall under a feature
-directory.
+paths). Feature models land in the directory of their entry point's package
+(`compute_output_dir()`, where a file module adds no level). Supplementary types land in
+a directory for every component of their module, file module included, with a `types/`
+segment inserted when they fall under a feature directory: `BuildingClass`, defined in
+`overture.schema.buildings.building`, is at `buildings/types/building/building_class.md`.
+Types with the same class name in sibling file modules therefore get separate pages, and
+adding a type to the documented set never moves another type. The `types/` segment is the
+one dependency on what else is installed: it goes after the nearest model package, so a
+type's path also depends on which model packages exist.
+
+Leading underscores are dropped from every directory name and from page names (`_common`
+becomes `common`), because Docusaurus does not build `_`-prefixed directories or files.
+`build_placement_registry` raises `ValueError` if two types or models would still share a
+page, naming each model's entry point and each type's module: two models with one class
+name in sibling file modules, two types whose names are the same once converted to
+snake_case, two names that differ only in leading underscores (`_common.thing` and
+`common.thing`, or classes `_Thing` and `Thing`), or a type placed on the numeric or
+geometric aggregate page. A type with no `__module__` also raises.
 
 ### Link computation
 
