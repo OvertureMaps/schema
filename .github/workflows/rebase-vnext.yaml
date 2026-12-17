@@ -32,7 +32,7 @@ jobs:
     steps:
       - name: Generate app token
         id: app-token
-        uses: OvertureMaps/workflows/.github/actions/releaser-token@8a58b23bf6478fffcc0d2da824b6fa72cb98bd86 # v2.1.0
+        uses: OvertureMaps/workflows/.github/actions/releaser-token@db4eaf34e887f0531b3afd574bfdc6be9e98e812 # v2.2.3
         with:
           role-to-assume: arn:aws:iam::816069134238:role/gha-pull-requester-secrets-reader
           secret-id: omf-github-terraform/pull-requester/pem
