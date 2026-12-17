@@ -700,3 +700,36 @@ class TestFeatureTagErrors:
         # complaint that it has no "segment" type is noise.
         assert "Unable to extract tag" in stderr_output
         assert "Input tag 'segment'" not in stderr_output
+
+
+class TestNamedUnionErrors:
+    """Errors in an item of a named discriminated union, such as `segment`."""
+
+    def test_item_without_discriminators_is_matched_to_a_member(
+        self, cli_runner: CliRunner, stderr_buffer: StringIO
+    ) -> None:
+        """A road segment missing `type` and `subtype` reports against `RoadSegment`."""
+        road = {
+            "id": "s1",
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[0, 0], [1, 1]]},
+            "properties": {
+                "theme": "transportation",
+                "version": 1,
+                "class": "secondary",
+                "connectors": [
+                    {"connector_id": "a", "at": 0},
+                    {"connector_id": "b", "at": 1},
+                ],
+            },
+        }
+
+        result = cli_runner.invoke(
+            cli, ["validate", "--type", "segment", "-"], input=json.dumps([road])
+        )
+
+        assert result.exit_code != 0
+        errors = stderr_buffer.getvalue()
+        assert "(RoadSegment)" in errors
+        assert "subtype" in errors
+        assert "Field required" in errors

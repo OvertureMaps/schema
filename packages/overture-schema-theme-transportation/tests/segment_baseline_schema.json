@@ -2228,6 +2228,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Transportation segment model representing linear travel infrastructure.\n\nEncompasses road, rail, and water transportation segments. Models linear features that enable\nmovement of people, goods, and vehicles through structured networks. Each segment type provides\nspecialized attributes for its respective transportation mode.\n\nSupports routing, mapping, navigation, and transportation network analysis through rich geometric\nand attribute data.",
   "oneOf": [
     {
       "$ref": "#/$defs/RoadSegment"
@@ -2238,5 +2239,6 @@
     {
       "$ref": "#/$defs/WaterSegment"
     }
-  ]
+  ],
+  "title": "Segment"
 }

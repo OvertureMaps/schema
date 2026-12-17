@@ -11,6 +11,8 @@ from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
 from pydantic_core import core_schema
 from typing_extensions import TypeForm, override
 
+from .typing_util import alias_value
+
 
 class GenerateOmitNullableOptionalJsonSchema(GenerateJsonSchema):
     """
@@ -144,7 +146,8 @@ def json_schema(thing: TypeForm[BaseModel]) -> JsonSchemaValue:
     Parameters
     ----------
     thing : TypeForm[BaseModel]
-        Either a Pydantic model or a union of Pydantic models
+        A Pydantic model or a union of Pydantic models, either of which may be
+        named by a `TypeAliasType`
 
     Returns
     -------
@@ -158,7 +161,7 @@ def json_schema(thing: TypeForm[BaseModel]) -> JsonSchemaValue:
     """
     match _Kind.of(thing):
         case _Kind.BASE_MODEL:
-            schema = cast(type[BaseModel], thing).model_json_schema(
+            schema = cast(type[BaseModel], alias_value(thing)).model_json_schema(
                 schema_generator=GenerateOmitNullableOptionalJsonSchema
             )
         case _Kind.UNION:
@@ -187,6 +190,7 @@ class _Kind(StrEnum):
 
     @staticmethod
     def of(thing: object) -> Union["_Kind", None]:
+        thing = alias_value(thing)
         if isinstance(thing, type) and issubclass(thing, BaseModel):
             return _Kind.BASE_MODEL
         else:

@@ -1012,6 +1012,7 @@ division_id: Id
 ```python
 from typing import Annotated, Literal
 from pydantic import Field
+from typing_extensions import TypeAliasType
 from overture.schema.common import OvertureFeature
 
 
@@ -1039,12 +1040,22 @@ class RailSegment(TransportationSegment):
 
 
 # Union type that automatically picks the right model based on subtype
-Segment = Annotated[
-    RoadSegment | RailSegment | WaterSegment, Field(discriminator="subtype")
-]
+Segment = TypeAliasType(
+    "Segment",
+    Annotated[
+        RoadSegment | RailSegment | WaterSegment,
+        Field(
+            title="Segment",
+            description="A road, rail or water segment.",
+            discriminator="subtype",
+        ),
+    ],
+)
 ```
 
 The `discriminator="subtype"` tells Pydantic to look at the `subtype` field to determine which specific model to use. If `subtype` is "road", it uses `RoadSegment`; if "rail", it uses `RailSegment`.
+
+`TypeAliasType` gives the union a name: `Segment.__name__` is `"Segment"`. A `TypeAliasType` takes no docstring, so the description goes in the `Field`, where the JSON Schema reads it along with the title.
 
 ##### Abstract vs Concrete Classes
 

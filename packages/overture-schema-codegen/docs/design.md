@@ -175,7 +175,10 @@ Extraction is split by entity kind:
 - `extraction/model_extraction.py`: Pydantic model -> `RecordSpec` (fields in MRO-aware
   documentation order, alias-resolved names, model-level constraints)
 - `extraction/enum_extraction.py`: Enum class -> `EnumSpec`
-- `extraction/newtype_extraction.py`: NewType -> `NewTypeSpec`
+- `extraction/newtype_extraction.py`: NewType or scalar/container `RootModel` ->
+  `NewTypeSpec`
+- `extraction/rootmodel_description.py`: the descriptions a `RootModel`'s layers offer,
+  in one order for feature and alias pages
 - `extraction/union_extraction.py`: Discriminated union alias -> `UnionSpec`
 - `extraction/numeric_extraction.py`: Numeric types -> `NumericSpec`
 - `extraction/pydantic_extraction.py`: Pydantic built-in type -> `PydanticTypeSpec`
@@ -187,8 +190,9 @@ infinite recursion and duplicate extraction.
 
 ### Unions and ModelSpec
 
-Discriminated unions (e.g. `Segment = Annotated[Union[RoadSegment, ...],
-Discriminator(...)]`) are type aliases, not classes. `UnionSpec` captures the union
+Discriminated unions (e.g. `Segment`, a `TypeAliasType` over
+`Annotated[Union[RoadSegment, ...], Field(discriminator=...)]`) are type aliases, not
+classes. Extraction reads a `TypeAliasType` as the type it names. `UnionSpec` captures the union
 structure: member types, discriminator field and value mapping, and a merged field list.
 Fields shared across all variants appear once; fields present in some variants are
 wrapped in `AnnotatedField` with `variant_sources` indicating which members contribute

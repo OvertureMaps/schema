@@ -1,6 +1,9 @@
 """Direct coverage of filter_models combinator algebra."""
 
-from pydantic import BaseModel
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
+from typing_extensions import TypeAliasType
 
 from overture.schema.system.discovery import (
     ModelDict,
@@ -15,8 +18,19 @@ class Building(BaseModel):
     pass
 
 
-class Segment(BaseModel):
-    pass
+class RoadSegment(BaseModel):
+    subtype: Literal["road"]
+
+
+class RailSegment(BaseModel):
+    subtype: Literal["rail"]
+
+
+# A discriminated union is an entry point too, and is not a `BaseModel` subclass.
+Segment = TypeAliasType(
+    "Segment",
+    Annotated[RoadSegment | RailSegment, Field(discriminator="subtype")],
+)
 
 
 class Connector(BaseModel):

@@ -11,6 +11,7 @@ from pydantic.fields import FieldInfo
 
 from overture.schema.system import plain_value
 from overture.schema.system.feature import resolve_discriminator_field_name
+from overture.schema.system.typing_util import alias_value
 
 from .types import ErrorLocation, ValidationErrorDict
 
@@ -132,6 +133,7 @@ def _process_union_member(
     discriminator_field : str | None
         The discriminator field name from the parent union annotation
     """
+    member = alias_value(member)
     member_origin = get_origin(member)
 
     # Case 1: Annotated type (might contain nested union or Tag)
@@ -234,6 +236,8 @@ def introspect_union(union_type: "TypeForm[object]") -> UnionMetadata:
         >>> metadata.is_discriminated
         True
     """
+    # A union named with `TypeAliasType` is introspected as the union it names.
+    union_type = alias_value(union_type)
     # Check if this is a list type - unwrap to get the element type
     origin = get_origin(union_type)
     if origin is list:

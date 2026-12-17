@@ -57,8 +57,8 @@ downstream modules split to determine output directory structure.
 
 The return dict includes both concrete `BaseModel` subclasses and type aliases.
 `Building` is a concrete class -- `isinstance(Building, type)` returns true. `Segment`
-is not. It is an `Annotated` alias wrapping `Union[RoadSegment, RailSegment,
-WaterSegment]` with a discriminator field. `isinstance` and `issubclass` cannot inspect
+is not. It is a `TypeAliasType` naming the `Annotated` union of `RoadSegment`,
+`RailSegment` and `WaterSegment`, with a discriminator field. `isinstance` and `issubclass` cannot inspect
 it. The entry point `overture:transportation:segment` maps to
 `overture.schema.transportation:Segment`, which loads the alias itself.
 
@@ -158,7 +158,8 @@ terminal, recurses into the `root` field's annotation, and reattaches any root m
 
 ### Concrete walkthroughs
 
-**Segment (union path).** `_unwrap` receives the `Annotated` alias for Segment. The
+**Segment (union path).** `_unwrap` receives the `TypeAliasType` named `Segment` and
+reads it as the `Annotated` union it names (`alias_value`). The
 `Annotated` case collects discriminator metadata from `FieldInfo`, then sees the inner
 annotation is a union. `_peel_union` finds three concrete `BaseModel` arms, invokes
 `union_resolver`, and returns `_Resolved(UnionRef(...))` carrying the `UnionSpec` that
@@ -715,7 +716,7 @@ A reader who reached this point has seen every module in isolation. This section
 
 **Discovery.** The CLI calls `discover_models()`. The entry point
 `overture:transportation:segment` loads `overture.schema.transportation:Segment` -- the
-`Annotated[Union[...]]` alias. `Segment` lands in the return dict keyed by
+`TypeAliasType` naming the `Annotated` union. `Segment` lands in the return dict keyed by
 `ModelKey(namespace="overture", theme="transportation", type="segment",
 entry_point="overture.schema.transportation:Segment")`.
 
