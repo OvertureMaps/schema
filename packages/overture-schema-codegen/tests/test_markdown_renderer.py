@@ -26,7 +26,7 @@ from codegen_test_support import (
     make_union_spec,
     spec_for_model,
 )
-from pydantic import BaseModel, Field, create_model
+from pydantic import BaseModel, Field, RootModel, create_model
 from typing_extensions import deprecated
 
 from overture.schema.codegen.extraction.examples import ExampleRecord
@@ -55,6 +55,10 @@ from overture.schema.codegen.markdown.renderer import (
     render_pydantic_type,
 )
 from overture.schema.codegen.markdown.reverse_references import UsedByEntry, UsedByKind
+from overture.schema.system.extension import (
+    create_extended_model,
+    extends,
+)
 from overture.schema.system.field_constraint import (
     CountryCodeAlpha2Constraint,
     JsonPointerConstraint,
@@ -309,6 +313,48 @@ class TestRenderFeatureFieldTable:
             if lines[i].strip() == "":
                 break
             assert lines[i].startswith("|"), f"Table broken at line {i}: {lines[i]}"
+
+
+class TestRenderFeatureExtensionFields:
+    """Extension-contributed fields are visibly tagged in rendered markdown."""
+
+    def test_extension_field_gets_badge(self) -> None:
+        class Target(BaseModel):
+            """A target model."""
+
+            name: str
+
+        @extends(Target)
+        class Ext(BaseModel):
+            note: str
+
+        extended = create_extended_model(Target, {"ext": Ext})
+
+        spec = extract_model(extended)
+        result = render_model(spec)
+
+        assert "`ext` *(extension)*" in result
+        # The native field is untagged.
+        assert "`name` *(extension)*" not in result
+        assert "| `name` |" in result
+
+    def test_rootmodel_scalar_extension_field_gets_badge_and_constraints(self) -> None:
+        class Place(BaseModel):
+            """A place."""
+
+            name: str
+
+        @extends(Place)
+        class Capacity(RootModel[Annotated[int, Field(ge=0)]]):
+            pass
+
+        extended = create_extended_model(Place, {"capacity": Capacity})
+
+        spec = extract_model(extended)
+        result = render_model(spec)
+
+        assert "`capacity` *(extension)*" in result
+        assert "*`≥ 0`*" in result
 
 
 class TestRenderFeatureWithThemeType:

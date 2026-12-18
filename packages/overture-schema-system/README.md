@@ -157,12 +157,12 @@ Tags classify discovered models. A package registers [tag providers](#providers)
 from overture.schema.system.discovery import (
     TagSelector,
     discover_models,
-    filter_models,
+    select_models,
 )
 
-models = discover_models()
+models = discover_models(apply_extensions=False)
 
-selected = filter_models(
+selected = select_models(
     models,
     TagSelector(include_any=("feature",), exclude_any=("draft",)),
 )
@@ -221,6 +221,7 @@ Specific plain tags and namespaces are reserved for designated packages. For exa
 | Tag or namespace | Owning package |
 |---|---|
 | `feature` (tag) | `overture-schema-system` |
+| `extension` (tag) | `overture-schema-system` |
 | `system:` (namespace) | `overture-schema-system` |
 | `overture` (tag) | `overture-schema-common` |
 | `overture:` (namespace) | `overture-schema-common` |
@@ -230,18 +231,26 @@ When a provider attempts to set a reserved tag from an unauthorized package, dis
 ### Built-in Providers
 
 - **`feature`** (in `system`) -- adds `feature` if any concrete arm is a `Feature` subclass.
+- **`extension`** (in `system`) -- adds `extension` if any concrete arm declares `@extends` targets (covering both `BaseModel` and `RootModel` extensions).
 - **`overture`** (in `common`) -- adds `overture` if any concrete arm is an `OvertureFeature` subclass: the model is built on Overture's feature model, as distinct from `feature`, which says only that it is a `Feature`. Consumers that need to ask that question read the tag rather than importing `OvertureFeature`. The tag does not assert that the type belongs to the Overture schema -- a third-party `OvertureFeature` subclass receives it too, and the reservation governs who may emit the tag, not which models get it.
 - **`theme`** (in `common`) -- adds `overture:theme={theme}` for each `OvertureFeature` referenced. A discriminated-union feature whose arms span multiple themes contributes one tag per distinct theme.
 
 ### Selecting Models by Tag
 
-`filter_models(models, selector)` applies `TagSelector` predicates against each `ModelKey.tags`:
+`select_models(models, selector)` applies `TagSelector` predicates against each `ModelKey.tags`:
 
 - `include_any` -- OR scope; at least one tag must match (empty: no scope filter)
 - `require_all` -- AND narrowing; every tag must be present (empty: no narrowing)
 - `exclude_any` -- OR-NOT subtraction; any match drops the model
 
-An empty selector returns the input unchanged.
+`select_models` expects the raw registry from
+`discover_models(apply_extensions=False)` and applies the surviving extensions
+*after* selection, so `exclude_any` is also the extension opt-out: excluding the
+`extension` tag skips every merge, and excluding a more specific tag skips the
+extensions carrying it (`include_any`/`require_all`/`type_names` never gate
+merging -- narrowing a selection does not strip fields from it). Extension
+entries themselves contribute fields to target models rather than standing alone
+as selectable models, so they are omitted from `select_models` results.
 
 ## Also Included
 

@@ -39,7 +39,7 @@ from overture.schema.codegen.spec_discovery import extract_model_spec
 from overture.schema.system.discovery import (
     TagSelector,
     discover_models,
-    filter_models,
+    select_models,
 )
 from overture.schema.system.discovery.tag import get_values_for_key
 from overture.schema.system.doc import DocumentedEnum
@@ -491,11 +491,12 @@ def flat_specs_from_discovery(
     theme: str | None = None,
 ) -> list[RecordSpec]:
     """Build a flat list of RecordSpecs from discovery, with entry_point set."""
-    models = discover_models()
-    if theme:
-        models = filter_models(
-            models, TagSelector(include_any=(f"overture:theme={theme}",))
-        )
+    selector = (
+        TagSelector(include_any=(f"overture:theme={theme}",))
+        if theme
+        else TagSelector()
+    )
+    models = select_models(discover_models(apply_extensions=False), selector)
     return [
         spec
         for key, cls in models.items()

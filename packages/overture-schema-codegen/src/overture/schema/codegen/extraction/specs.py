@@ -167,6 +167,7 @@ class FieldSpec:
     # which a lone `str | None` can express only as a sentinel string.
     is_deprecated: bool = False
     deprecation_message: str | None = None
+    is_extension: bool = False
 
 
 @dataclass

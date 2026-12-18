@@ -169,8 +169,9 @@ lets your own models slot in alongside Overture's — see
 
 The library is designed to support data producer extensions through multiple patterns.
 This extensibility is a core feature that allows organizations to add custom fields and
-types while maintaining compatibility with the base Overture schema. We are in the
-process of determining how this should work.
+types while maintaining compatibility with the base Overture schema — registering whole
+models is covered just below, and attaching fields to models you do not own is covered
+in [Model Extensions](#model-extensions).
 
 ### Model Registration via Entry Points
 
@@ -213,10 +214,10 @@ to filter the working set without importing every model:
 from overture.schema.system.discovery import (
     TagSelector,
     discover_models,
-    filter_models,
+    select_models,
 )
 
-models = discover_models()
+models = discover_models(apply_extensions=False)
 # {
 #   ModelKey(name="building", entry_point="overture.schema.buildings:Building",
 #            tags=frozenset({"feature", "overture", "overture:theme=buildings"})): Building,
@@ -225,7 +226,7 @@ models = discover_models()
 #   ...
 # }
 
-buildings = filter_models(
+buildings = select_models(
     models,
     TagSelector(include_any=("overture:theme=buildings",)),
 )
@@ -238,6 +239,92 @@ to attach custom tags during discovery. See the [`overture-schema-system`
 README](packages/overture-schema-system/README.md#tagging) for tag format,
 reserved namespaces, and provider authoring.
 
+### Model Extensions
+
+A data producer can attach optional fields to models it does not own. An
+extension is a **schema-composition** primitive (not a mixin): each extension
+registered on the `overture.models` entry-point group adds **one optional
+field** — named after the entry point and typed by the extension — to every
+registered model its targets resolve to. For example, registering
+`OperatingHours` below under the entry-point name `operating_hours` attaches
+`operating_hours: OperatingHours | None = None` to `Place` rather than mixing
+`primary` directly into `Place`'s top-level fields:
+
+```python
+from pydantic import BaseModel, RootModel
+
+from overture.schema.buildings import Building
+from overture.schema.places import Place
+from overture.schema.system.extension import extends
+from overture.schema.system.model_constraint import no_extra_fields
+from overture.schema.system.numeric import uint8
+
+
+@extends(Place)
+@no_extra_fields
+class OperatingHours(BaseModel):
+    primary: list[str]
+
+
+@extends(Place, Building)
+class Capacity(RootModel[uint8]):
+    """Maximum occupancy of a place or building."""
+```
+
+Apply `@no_extra_fields` to record extensions so misspelled fields inside an
+extension payload are rejected rather than silently ignored. Scalar, container,
+and union extensions wrap their root type (including an existing `NewType`) in
+a `RootModel` subclass decorated with `@extends(...)`.
+
+This mechanism defines the *merged* target schema — extension fields alongside
+core fields, whether stored together or after a consumer column-joins
+standalone extension data (for example on a GERS ID). Standalone
+delivery-record schemas (join key + payload, versioning, overlay rules) are
+outside the scope of `@extends`.
+
+Discovery recognizes `@extends`-decorated classes, tags them `extension` via the
+built-in `extension` tag provider, and merges their fields into targeted models
+by default. `select_models` runs that merge *after* selection and omits the
+extension entries themselves from the returned dict; excluding the `extension`
+tag (or a more specific tag attached to an extension) opts out of merging those
+fields.
+
+#### How Targets Resolve
+
+A target may be a model class or a type expression resolving to model classes:
+unions, `Annotated`, `NewType`, and `RootModel`. Two rules govern resolution:
+
+- A union qualifies only if *every* arm resolves to models -- `Place | int` is
+  rejected as a target.
+- A `RootModel` subclass is never a model leaf itself, even though it is a
+  `BaseModel` subclass. It is an alias for its root annotation, and resolution
+  recurses into the root -- at any nesting depth.
+
+The second rule cuts both ways: a `RootModel` over models is an alias for its
+arms, while a `RootModel` over a scalar resolves to no model at all, even when
+nested inside an otherwise valid expression:
+
+```python
+class Segment(RootModel[RoadSegment | RailSegment]):
+    pass
+
+
+class Version(RootModel[int]):
+    pass
+
+
+extends(Segment)  # OK -- extends RoadSegment and RailSegment
+extends(Version)  # TypeError -- scalar root resolves to no models
+extends(Segment | Version)  # TypeError -- every union arm must resolve
+```
+
+The extension pass applies the same alias view to registered entries: a
+registered `Segment` is rebuilt as a subclass whose root annotation carries the
+extended arms, while a registered `Version` passes through unchanged, since its
+scalar root contains nothing to extend. Container types (`list[Place]`,
+`dict[str, Place]`) are opaque on both sides: models nested inside them are
+neither valid targets nor rewritten. A self-referential root has no finite
+shape and is rejected.
 
 ---
 

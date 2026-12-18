@@ -98,7 +98,7 @@ def extract_discriminator(
 
 
 _TypeShape = tuple[object, ...]
-_FieldKey = tuple[str, _TypeShape, frozenset[object], tuple[bool, str | None]]
+_FieldKey = tuple[str, _TypeShape, frozenset[object], tuple[bool, str | None], bool]
 
 
 def _structural_fingerprint(spec: FieldSpec) -> _TypeShape:
@@ -194,6 +194,7 @@ def _field_key(spec: FieldSpec) -> _FieldKey:
         _structural_fingerprint(spec),
         _constraints_fingerprint(spec),
         _deprecation(spec),
+        spec.is_extension,
     )
 
 
@@ -270,10 +271,10 @@ def extract_union(
             # that already handles a field present on only some arms
             # (`check_builder._field_checks_for_union`), and the renderer's
             # collision resolver already disambiguates multiple `Check`s
-            # landing on the same field label. Deprecation splits rows the
-            # same way: members that disagree on whether, or why, a field is
-            # deprecated each keep their own, so no member's deprecation is
-            # lost to, or lent to, another's.
+            # landing on the same field label. Deprecation and extension
+            # provenance split rows the same way: members that disagree on
+            # whether, or why, a field is deprecated—or on native vs. extension
+            # provenance—each keep their own row.
             group = groups.setdefault(fs.name, {})
             key = _field_key(fs)
             existing = group.get(key)

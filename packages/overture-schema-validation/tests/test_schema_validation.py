@@ -5,10 +5,17 @@ from typing import Any
 
 import pytest
 import yaml
-from pydantic import ValidationError
+from pydantic import RootModel, ValidationError
 from yamlcore import CoreLoader  # type: ignore
 
+import overture.schema.validation as validation_mod
+from overture.schema.buildings import Building
+from overture.schema.places import Place
+from overture.schema.system.discovery import ModelKey, TagSelector
+from overture.schema.system.extension import extends
 from overture.schema.validation import validate, validate_json
+
+CORE_ONLY = TagSelector(exclude_any=("extension",))
 
 # Top-level constants for paths
 PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
@@ -177,7 +184,7 @@ def test_example_validation_json(example_file: str) -> None:
     json_input = load_example_file(example_file)
 
     try:
-        model = validate_json(json.dumps(json_input))
+        model = validate_json(json.dumps(json_input), selector=CORE_ONLY)
     except Exception as e:
         raise pytest.fail.Exception(
             f"Example failed validation (JSON): {example_file}"
@@ -200,7 +207,7 @@ def test_example_validation_flat(example_file: str) -> None:
     flat_input = create_flat_variant(json_input)
 
     try:
-        model = validate(flat_input)
+        model = validate(flat_input, selector=CORE_ONLY)
     except Exception as e:
         raise pytest.fail.Exception(
             f"example failed validation (Python): {example_file}"
@@ -223,7 +230,7 @@ def test_counterexample_validation_json(counterexample_file: str) -> None:
 
     is_valid = False
     try:
-        validate_json(json.dumps(json_input))
+        validate_json(json.dumps(json_input), selector=CORE_ONLY)
         is_valid = True
     except ValidationError:
         pass
@@ -240,7 +247,7 @@ def test_counterexample_validation_flat(counterexample_file: str) -> None:
 
     is_valid = False
     try:
-        validate(flat_input)
+        validate(flat_input, selector=CORE_ONLY)
         is_valid = True
     except ValidationError:
         pass
@@ -279,3 +286,71 @@ def test_validate_still_accepts_a_genuine_feature() -> None:
     assert (
         model.model_dump(exclude_unset=True, by_alias=True, mode="json") == json_input
     )
+
+
+def test_validate_selector_controls_extensions_and_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`selector` opts out of extensions and narrows which models participate."""
+
+    @extends(Place)
+    class Capacity(RootModel[int]):
+        pass
+
+    fake_registry = {
+        ModelKey(
+            name="building",
+            entry_point="overture.schema.buildings:Building",
+            tags=frozenset({"feature", "overture", "overture:theme=buildings"}),
+        ): Building,
+        ModelKey(
+            name="place",
+            entry_point="overture.schema.places:Place",
+            tags=frozenset({"feature", "overture", "overture:theme=places"}),
+        ): Place,
+        ModelKey(
+            name="capacity",
+            entry_point="ext:Capacity",
+            tags=frozenset({"extension"}),
+        ): Capacity,
+    }
+    monkeypatch.setattr(validation_mod, "discover_models", lambda **_kw: fake_registry)
+
+    geojson = {
+        "id": "overture:places:place:example-1",
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [4.4025, 51.2194]},
+        "properties": {
+            "theme": "places",
+            "type": "place",
+            "version": 1,
+            "names": {"primary": "Example Diner"},
+            "capacity": 25,
+        },
+    }
+    flat = create_flat_variant(geojson)
+    raw_json = json.dumps(geojson)
+
+    # Default selector merges extensions across the discriminated union.
+    assert validate(flat).model_dump()["capacity"] == 25
+    assert validate_json(raw_json).model_dump()["capacity"] == 25
+
+    # Single-theme selector works when only one discriminated feature matches,
+    # keeps extension fields, and rejects out-of-scope features.
+    places_only = TagSelector(include_any=("overture:theme=places",))
+    assert validate(flat, selector=places_only).model_dump()["capacity"] == 25
+    building_example = load_example_file(
+        str(EXAMPLES_DIR / "buildings" / "empire-state-building.json")
+    )
+    with pytest.raises(ValidationError):
+        validate(building_example, selector=places_only)
+
+    # Excluding `extension` strips extension fields, rejecting `capacity`.
+    with pytest.raises(ValidationError):
+        validate(flat, selector=CORE_ONLY)
+    with pytest.raises(ValidationError):
+        validate_json(raw_json, selector=CORE_ONLY)
+
+    # Unmatched non-empty selector raises ValueError.
+    with pytest.raises(ValueError, match="no models matched"):
+        validate(flat, selector=TagSelector(include_any=("nonexistent",)))
