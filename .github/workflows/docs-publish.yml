@@ -27,7 +27,7 @@ jobs:
     steps:
       - name: Generate docs publisher app token
         id: app-token
-        uses: OvertureMaps/workflows/.github/actions/releaser-token@db4eaf34e887f0531b3afd574bfdc6be9e98e812 # v2.2.3
+        uses: OvertureMaps/workflows/.github/actions/releaser-token@205430a0eaee8778c9647bc9eac391ced990282d # v2.2.6
         with:
           repositories: docs
           permission-actions: write # Required to dispatch a workflow run on OvertureMaps/docs
