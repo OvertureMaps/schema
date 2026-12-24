@@ -212,7 +212,8 @@ def _map_value_to_mutate(row: dict, map_path: FieldPath | str) -> dict:
     """
     m = _get_nested(row, map_path)
     if isinstance(m, dict) and m:
-        return next(iter(m.values()))
+        value: dict = next(iter(m.values()))
+        return value
     stub: dict = {}
     _set_nested(row, map_path, {_STUB_MAP_KEY: stub}, create=True)
     return stub
