@@ -227,7 +227,7 @@ jobs:
       # check: the latter collides across any other workflow using the same
       # job name, so branch protection would treat them as one check
       # satisfied by whichever runs first.
-      - uses: lowlydba/are-we-good@6b10e5f2697555fbaf7f8f37ce38d4454c954a4c # v1.2.2
+      - uses: lowlydba/are-we-good@686fbfb20bb075b83b01dde3577a9f1b5e133a19 # v1.2.3
         with:
           jobs: ${{ toJSON(needs) }}
           create-check-run: true
