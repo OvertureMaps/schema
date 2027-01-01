@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from pydantic import BaseModel
+from typing_extensions import TypeForm
 
 from overture.schema.system.discovery.tag import (
     get_namespace,
@@ -273,7 +274,7 @@ def filter_models(
     return {k: m for k, m in models.items() if matches(k)}
 
 
-def get_registered_model(model_name: str) -> type[BaseModel] | None:
+def get_registered_model(model_name: str) -> TypeForm[BaseModel] | None:
     """Get the model by name.
 
     Loads all models via entry points and returns the first with a matching name.
@@ -286,8 +287,8 @@ def get_registered_model(model_name: str) -> type[BaseModel] | None:
 
     Returns
     -------
-    type[BaseModel] | None
-        Model class if found, otherwise `None`.
+    TypeForm[BaseModel] | None
+        The model class or type form registered under the name, otherwise `None`.
     """
     models = discover_models()
     for key, model_class in models.items():

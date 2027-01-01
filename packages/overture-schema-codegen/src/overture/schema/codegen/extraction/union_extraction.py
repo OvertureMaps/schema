@@ -11,6 +11,7 @@ from typing_extensions import TypeForm
 
 from overture.schema.system import plain_value
 from overture.schema.system.feature import resolve_discriminator_field_name
+from overture.schema.system.typing_util import alias_value
 
 from .field import (
     AnyScalar,
@@ -204,7 +205,13 @@ def extract_union(
     entry_point: str | None = None,
     partitions: Mapping[str, str] | None = None,
 ) -> UnionSpec:
-    """Extract a `UnionSpec` from a discriminated union type alias."""
+    """Extract a `UnionSpec` from a discriminated union type alias.
+
+    A `TypeAliasType` is read as the union it names, so the spec's
+    `source_annotation` is the same whether the union is reached as an entry
+    point or through a field.
+    """
+    annotation = alias_value(annotation)
     extracted = capture_union_members(annotation)
     if extracted is None:
         raise TypeError(f"{name} is not a union type alias")

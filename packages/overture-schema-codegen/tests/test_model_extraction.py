@@ -6,7 +6,7 @@ from typing import Annotated, Optional
 import pytest
 from codegen_test_support import FeatureWithRootModel
 from pydantic import MISSING, BaseModel, Field
-from typing_extensions import deprecated
+from typing_extensions import TypeAliasType, deprecated
 
 from overture.schema.codegen.extraction.field import (
     ArrayOf,
@@ -37,6 +37,26 @@ def test_extract_model_populates_union_terminal() -> None:
     terminal = terminal_of(items_field.shape)
     assert isinstance(terminal, UnionRef)
     assert terminal.union.discriminator_field == "dimension"
+
+
+_NamedSelector = TypeAliasType("_NamedSelector", VehicleSelector)
+_Height = TypeAliasType("_Height", Annotated[int, Field(ge=0, description="A height.")])
+
+
+def test_alias_typed_field_extracts_as_the_type_it_names() -> None:
+    """A field typed with a `TypeAliasType` extracts as the type it names."""
+
+    class Container(BaseModel):
+        selector: _NamedSelector
+        height: _Height | None = None
+
+    fields = {f.name: f for f in extract_model(Container).fields}
+
+    assert isinstance(fields["selector"].shape, UnionRef)
+    assert fields["selector"].shape.union.discriminator_field == "dimension"
+    assert isinstance(fields["height"].shape, Primitive)
+    assert fields["height"].description == "A height."
+    assert fields["height"].is_optional is True
 
 
 def test_rootmodel_field_extracts_bare_root() -> None:

@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 import pytest
 from pydantic import BaseModel, Discriminator, Field, TypeAdapter, ValidationError
-from typing_extensions import TypeForm
+from typing_extensions import TypeAliasType, TypeForm
 
 from overture.schema.cli.type_analysis import (
     StructuralTuple,
@@ -188,6 +188,23 @@ class TestExtractDiscriminatorPath:
         assert result == expected_path
 
 
+class _NamedA(BaseModel):
+    type: Literal["a"]
+
+
+class _NamedB(BaseModel):
+    type: Literal["b"]
+
+
+class _Unnamed(BaseModel):
+    other: int
+
+
+_Named = TypeAliasType(
+    "_Named", Annotated[_NamedA | _NamedB, Field(discriminator="type")]
+)
+
+
 class TestIntrospectUnion:
     """Tests for introspect_union function."""
 
@@ -211,6 +228,20 @@ class TestIntrospectUnion:
         assert "b" in metadata.discriminator_to_model
         assert metadata.discriminator_to_model["a"] == ModelA
         assert metadata.discriminator_to_model["b"] == ModelB
+
+    def test_introspect_named_union(self) -> None:
+        """A union named with `TypeAliasType` introspects as the union it names."""
+        metadata = introspect_union(_Named)
+
+        assert metadata.discriminator_field == "type"
+        assert metadata.discriminator_to_model == {"a": _NamedA, "b": _NamedB}
+
+    def test_introspect_named_union_as_a_member(self) -> None:
+        """A named union inside a larger union is introspected as a nested union."""
+        metadata = introspect_union(_Unnamed | _Named)
+
+        assert len(metadata.nested_unions) == 1
+        assert metadata.discriminator_to_model == {"a": _NamedA, "b": _NamedB}
 
     def test_introspect_non_discriminated_union(self) -> None:
         """Test introspection of a non-discriminated union."""

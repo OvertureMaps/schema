@@ -80,8 +80,9 @@ always clear from context, but they are worth separating:
    Python identifiers: `Building.class_` carries `alias="class"`, since `class` is a
    reserved word. Dump with `by_alias=True` to get the data name back.
 2. **Type alias** — a module-level name bound to a type expression rather than to a class.
-   `Segment` is one: it is an `Annotated[Union[...], Discriminator(...)]`, *not* a class.
-   This is why `Segment.model_validate(...)` raises `AttributeError` and you need
+   `Segment` is one: it is a `TypeAliasType` naming an
+   `Annotated[Union[...], Field(discriminator=...)]`, *not* a class. This is why
+   `Segment.model_validate(...)` raises `AttributeError` and you need
    `TypeAdapter(Segment).validate_python(...)` instead. See
    [Working with Segment and other unions](SCHEMA_GUIDE.md#35-working-with-segment-and-other-unions).
 3. **Entry-point name** — the short name a model registers under, which need not match the

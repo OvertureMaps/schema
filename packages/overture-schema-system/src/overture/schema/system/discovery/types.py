@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable
 from typing import TypeAlias
 
 from pydantic import BaseModel
+from typing_extensions import TypeForm
 
 from .keys import ModelKey, TagProviderKey
 
@@ -14,5 +15,7 @@ TagProvider: TypeAlias = Callable[
     [Iterable[type[BaseModel]], ModelKey, set[str]],
     Iterable[str],
 ]
-ModelDict: TypeAlias = dict[ModelKey, type[BaseModel]]
+# An entry point loads a model class or a type form over model classes, such as a
+# discriminated union, which is not a `BaseModel` subclass.
+ModelDict: TypeAlias = dict[ModelKey, TypeForm[BaseModel]]
 TagProviderDict: TypeAlias = dict[TagProviderKey, TagProvider]

@@ -9,6 +9,7 @@ from pydantic import RootModel
 
 from .docstring import clean_docstring, is_custom_docstring
 from .field import NewTypeShape
+from .rootmodel_description import layer_descriptions
 from .specs import NewTypeSpec
 from .type_analyzer import analyze_type
 
@@ -50,24 +51,14 @@ def extract_rootmodel_alias(root_model: type[RootModel]) -> NewTypeSpec:
     """Extract a `NewTypeSpec` documenting a `RootModel` as a named alias.
 
     `analyze_type` already unwraps a RootModel to its bare root shape, so
-    there is no wrapper to strip -- unlike `extract_newtype`. A custom
-    class docstring names the alias; otherwise the root field's own
-    description stands in. Pydantic moves that description onto the root
-    `FieldInfo` (as it does for model fields), so read it there rather than
-    from `analyze_type`, which recurses past it.
-
-    No `is_custom_docstring` guard is needed (again unlike `extract_newtype`):
-    a RootModel subclass with no docstring has `__doc__ = None` -- classes do
-    not inherit `RootModel`'s base docstring -- so there is no auto-generated
-    text to filter out, and `clean_docstring(None)` falls through to the root
-    description.
+    there is no wrapper to strip -- unlike `extract_newtype`. The alias is
+    described by the first description its layers offer, in the order a
+    RootModel feature reads them (`layer_descriptions`).
     """
     shape, _, _ = analyze_type(root_model)
-    root = root_model.model_fields["root"]
-    description = clean_docstring(root_model.__doc__) or root.description
     return NewTypeSpec(
         name=root_model.__name__,
-        description=description,
+        description=next(layer_descriptions(root_model), None),
         shape=shape,
         source_type=root_model,
     )

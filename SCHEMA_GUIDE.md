@@ -1029,7 +1029,7 @@ every unset optional field as an explicit `null`.
 ```python
 from overture.schema.transportation import Segment
 
-type(Segment)  # <class 'typing._AnnotatedAlias'>
+type(Segment)  # <class 'typing_extensions.TypeAliasType'>
 Segment.model_validate({...})
 # AttributeError: model_validate
 ```

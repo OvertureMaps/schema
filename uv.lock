@@ -1286,6 +1286,7 @@ dependencies = [
     { name = "overture-schema-common" },
     { name = "overture-schema-system" },
     { name = "pydantic" },
+    { name = "typing-extensions" },
 ]
 
 [package.metadata]
@@ -1293,6 +1294,7 @@ requires-dist = [
     { name = "overture-schema-common", editable = "packages/overture-schema-common" },
     { name = "overture-schema-system", editable = "packages/overture-schema-system" },
     { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "typing-extensions", specifier = ">=4.16" },
 ]
 
 [[package]]

@@ -6,6 +6,7 @@ dependencies = [
     "overture-schema-common>=2.1.0",
     "overture-schema-system>=2.1.0",
     "pydantic>=2.14.4",
+    "typing-extensions>=4.16",
 ]
 description = "Overture Maps transportation theme with shared structures and connector and segment types"
 version = "2.1.0"

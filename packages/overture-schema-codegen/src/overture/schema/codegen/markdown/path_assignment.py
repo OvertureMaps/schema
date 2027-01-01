@@ -40,13 +40,45 @@ def build_placement_registry(
 
     Uses module-mirrored output directories: output paths derive from
     the source Python module path relative to schema_root.
+
+    Parameters
+    ----------
+    model_specs : Sequence[ModelSpec]
+        The features, each placed under its entry point's directory.
+    all_specs : dict[TypeIdentity, SupplementarySpec]
+        The supplementary types the features reference.
+    numeric_names : list[TypeIdentity]
+        Types documented on the aggregate numeric page.
+    geometry_names : list[TypeIdentity]
+        Types documented on the aggregate geometric page.
+    schema_root : str
+        The module prefix output paths are relative to.
+
+    Returns
+    -------
+    dict[TypeIdentity, PurePosixPath]
+        Each type's Markdown output path.
+
+    Raises
+    ------
+    ValueError
+        If two model specs share a `TypeIdentity`, as a model and a
+        RootModel over it do: both would be placed under one key, and the
+        second page would replace the first.
     """
     registry: dict[TypeIdentity, PurePosixPath] = _aggregate_page_entries(
         numeric_names, geometry_names
     )
 
     feature_dirs: set[PurePosixPath] = set()
+    placed: dict[TypeIdentity, ModelSpec] = {}
     for spec in model_specs:
+        if (first := placed.setdefault(spec.identity, spec)) is not spec:
+            raise ValueError(
+                f"{first.name} ({first.entry_point}) and {spec.name}"
+                f" ({spec.entry_point}) are the same type and would share one"
+                " page; register only one of them"
+            )
         spec_dir = output_dir_for_entry_point(spec.entry_point, schema_root)
         registry[spec.identity] = _md_path(spec_dir, spec.name)
         feature_dirs.add(spec_dir)

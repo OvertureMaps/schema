@@ -1,5 +1,8 @@
-from pydantic import BaseModel
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
+from typing_extensions import TypeAliasType
 
 from overture.schema.system.json_schema import (
     GenerateOmitNullableOptionalJsonSchema,
@@ -229,3 +232,35 @@ class TestJsonSchema:
         assert (
             schema["$schema"] == GenerateOmitNullableOptionalJsonSchema.schema_dialect
         )
+
+    def test_union_alias_schema_is_titled_and_described_by_its_field(self) -> None:
+        class A(BaseModel):
+            kind: Literal["a"]
+
+        class B(BaseModel):
+            kind: Literal["b"]
+
+        Named = TypeAliasType(
+            "Named",
+            Annotated[
+                A | B,
+                Field(title="Named", description="A or B.", discriminator="kind"),
+            ],
+        )
+
+        schema = json_schema(Named)
+
+        assert schema["title"] == "Named"
+        assert schema["description"] == "A or B."
+        assert schema["discriminator"]["propertyName"] == "kind"
+        assert (
+            schema["$schema"] == GenerateOmitNullableOptionalJsonSchema.schema_dialect
+        )
+
+    def test_model_alias_schema_is_the_model_schema(self) -> None:
+        class Model(BaseModel):
+            x: str
+
+        Alias = TypeAliasType("Alias", Model)
+
+        assert json_schema(Alias) == json_schema(Model)
