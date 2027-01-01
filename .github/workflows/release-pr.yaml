@@ -1,0 +1,119 @@
+name: Release PR
+
+# Keeps a draft release PR current: `release/next` -> `main`. Each run drops the
+# branch's last `chore(release): draft ... changelogs` commit, rebases onto `main`,
+# writes the bumps the changelog fragments imply, rebuilds the changelogs, and
+# pushes. Commits a human pushed to the branch stay. The steps are in
+# docs/versioning.md ("Keep a release PR's changelogs current"); the script is
+# .github/scripts/release-pr.sh.
+#
+# Building runs the release branch's Makefile, scripts and dependencies, which
+# anyone who can push to the branch controls, so it runs in a job with no token
+# that can write. A second job, which runs only the default branch's script, pushes
+# the result with the app token and creates or edits the PR.
+#
+# workflow_dispatch only for now; a push trigger on main follows.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Branch the release PR targets
+        type: string
+        default: main
+      branch:
+        description: Release branch the PR is opened from
+        type: string
+        default: release/next
+      date:
+        description: >-
+          Date for the changelog headings (yyyy-mm-dd). Set it to the day you merge to
+          restamp them; left empty, the headings keep the date of the last run that
+          changed something else.
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  # One run per release branch; a newer run waits rather than cancel one mid-push.
+  group: ${{ github.workflow }}-${{ inputs.branch }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build release branch
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The script rebases onto the base, and scripts/infer_versions.py reads
+          # the release tags; a shallow clone has neither the history nor the tags.
+          fetch-depth: 0
+          # The repository is public, so the script's fetches need no credential.
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Build the release branch
+        env:
+          BASE: ${{ inputs.base }}
+          BRANCH: ${{ inputs.branch }}
+          RELEASE_DATE: ${{ inputs.date }}
+        run: |
+          git config user.email "overture-pull-requester[bot]@users.noreply.github.com"
+          git config user.name  "overture-pull-requester[bot]"
+          .github/scripts/release-pr.sh build "$BASE" "$BRANCH" "$RUNNER_TEMP/release-pr"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-pr
+          path: ${{ runner.temp }}/release-pr
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Update release PR
+    needs: build
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      id-token: write # OIDC to AWS, where releaser-token reads the app's private key
+    steps:
+      # The overture-pull-requester app (same one uv-lock-refresh and rebase-vnext
+      # use) clears the "OMF PR Check" linked-issue check and triggers CI on its
+      # pushes, which GITHUB_TOKEN does not.
+      - name: Generate app token
+        id: app-token
+        uses: OvertureMaps/workflows/.github/actions/releaser-token@b7c248ccc5c359f79d425e95207d7ebe0358ed80 # v1.0.4
+        with:
+          role-to-assume: arn:aws:iam::816069134238:role/gha-pull-requester-secrets-reader
+          secret-id: omf-github-terraform/pull-requester/pem
+          client-id: Iv23liiN80WEARreTV7m
+          clear-aws-credentials: true
+          permission-contents: write # push the release branch
+          permission-pull-requests: write # create or edit the PR
+          permission-workflows: write # the rebased commits may touch .github/workflows/**
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The bundle from the build job is based on the base's history.
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: true
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-pr
+          path: ${{ runner.temp }}/release-pr
+
+      - name: Update the release PR
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BASE: ${{ inputs.base }}
+          BRANCH: ${{ inputs.branch }}
+        run: .github/scripts/release-pr.sh publish "$BASE" "$BRANCH" "$RUNNER_TEMP/release-pr"

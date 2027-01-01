@@ -78,6 +78,10 @@ def _isolate_git(monkeypatch: pytest.MonkeyPatch) -> None:
     # place, `git add -A` in a test repo would rewrite the real repository's index.
     for var in [v for v in os.environ if v.startswith("GIT_")]:
         monkeypatch.delenv(var)
+    # CI sets these; they pick the base ref, so a test that does not set them
+    # itself must not read the runner's.
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
     # A developer's hooks, signing or templates must not shape the test repos.
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -467,8 +471,349 @@ def test_apply_leaves_a_longer_dependency_name_alone(workspace: Workspace) -> No
     assert '"overture-schema-cli>=2.0.0"' in app
 
 
-_THEME = "overture-schema-theme-base"
+_TRAILER = ": ".join(iv.AUTOMATED_TRAILER)
+_BASE_FLOOR = '"overture-schema-common>=2.0.1"'
 _OLD_FLOOR = '"overture-schema-common>=2.0.0"'
+_THEME = "overture-schema-theme-base"
+
+
+@pytest.fixture
+def release(workspace: Workspace) -> Path:
+    """A release branch off `base` with a `misc` fragment on `overture-schema-common`."""
+    root = workspace(["overture-schema-common/changelog.d/1.misc.md"])
+    _git(root, "branch", "base", "HEAD~1")
+    _git(root, "checkout", "-q", "-b", "release")
+    return root
+
+
+def _apply() -> None:
+    """Run `--apply` against `base`."""
+    assert iv.main(["--base", "base", "--apply"]) == 0
+
+
+def _apply_table(capsys: pytest.CaptureFixture[str]) -> str:
+    """Run `--apply` against `base`; return the table it printed."""
+    capsys.readouterr()
+    _apply()
+    return capsys.readouterr().out
+
+
+def _apply_and_commit(root: Path, message: str = _TRAILER) -> None:
+    """Apply the bumps and commit them the way the release workflow does."""
+    _apply()
+    _commit(root, f"chore: apply inferred versions\n\n{message}")
+
+
+def _lower_theme_floor(root: Path) -> None:
+    _edit(root, _THEME, _BASE_FLOOR, _OLD_FLOOR)
+    _commit(root, "fix: keep the old common floor")
+
+
+def test_a_floor_reset_after_an_automated_bump_is_left_alone(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The automated commit raised the floor and a later commit set it back."""
+    _apply_and_commit(release)
+    _lower_theme_floor(release)
+    out = _apply_table(capsys)
+    theme = _manifest(release, _THEME)
+    assert _OLD_FLOOR in theme
+    # The same package's version is still applied normally.
+    assert 'version = "2.0.1"' in theme
+    assert "overture-schema-common floor" in _table_row(out, _THEME)
+
+
+def test_a_version_reset_after_an_automated_bump_is_left_alone(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _apply_and_commit(release)
+    _edit(release, _THEME, 'version = "2.0.1"', 'version = "2.0.0"')
+    _commit(release, "fix: hold the theme back")
+    out = _apply_table(capsys)
+    assert 'version = "2.0.0"' in _manifest(release, _THEME)
+    assert "version" in _table_row(out, _THEME).split("|")[-2]
+    assert "| 2.0.0[^hand] |" in _table_row(out, _THEME)
+
+
+def test_a_version_reset_pulls_its_dependents_floors_down_with_it(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Nothing satisfies `common>=2.0.1` once common is held at 2.0.0."""
+    _apply_and_commit(release)
+    _edit(release, "overture-schema-common", 'version = "2.0.1"', 'version = "2.0.0"')
+    _commit(release, "fix: hold common back")
+    out = _apply_table(capsys)
+    assert _OLD_FLOOR in _manifest(release, _THEME)
+    assert (
+        _table_row(out, "overture-schema-common").split("|")[3].strip()
+        == "2.0.0[^hand]"
+    )
+
+
+def test_a_version_raised_after_an_automated_bump_cascades(release: Path) -> None:
+    """A version raised over an automated one stays, and dependents take its class."""
+    _apply_and_commit(release)
+    _edit(release, "overture-schema-common", 'version = "2.0.1"', 'version = "3.0.0"')
+    _commit(release, "build: take common to 3.0.0")
+    _apply()
+    theme = _manifest(release, _THEME)
+    assert 'version = "3.0.0"' in theme
+    assert '"overture-schema-common>=3.0.0"' in theme
+
+
+def test_a_rerun_without_a_reset_applies_normally(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Automated commits alone are not overrides: a later fragment still raises the line."""
+    _apply_and_commit(release)
+    (release / "packages/overture-schema-common/changelog.d/2.feature.md").write_text(
+        "x\n"
+    )
+    _commit(release, "feat: add a feature")
+    out = _apply_table(capsys)
+    theme = _manifest(release, _THEME)
+    assert 'version = "2.1.0"' in theme
+    assert '"overture-schema-common>=2.1.0"' in theme
+    assert "Overrides" not in out
+
+
+_COMMON = "overture-schema-common"
+_FEATURE = f"packages/{_COMMON}/changelog.d/2.feature.md"
+
+
+def _commit_feature(root: Path) -> None:
+    (root / _FEATURE).write_text("x\n")
+    _commit(root, "feat: add a feature")
+
+
+def test_an_automated_bump_comes_down_with_a_reclassified_fragment(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A `feature` fragment renamed to `misc` takes the minor bump back to a patch."""
+    _commit_feature(release)
+    _apply_and_commit(release)
+    _git(release, "mv", _FEATURE, _FEATURE.replace("feature", "misc"))
+    _commit(release, "docs: it was not a feature")
+    out = _apply_table(capsys)
+    assert 'version = "2.0.1"' in _manifest(release, _COMMON)
+    theme = _manifest(release, _THEME)
+    assert 'version = "2.0.1"' in theme
+    assert _BASE_FLOOR in theme
+    assert "Overrides" not in out
+    assert "[^hand]" not in out
+
+
+def test_an_automated_bump_goes_away_with_its_fragment(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With the fragment reverted, every line the bump wrote is back where it was."""
+    before = {name: _manifest(release, name) for name in _WORKSPACE}
+    _apply_and_commit(release)
+    (release / f"packages/{_COMMON}/changelog.d/1.misc.md").unlink()
+    _commit(release, "revert: take the change back")
+    out = _apply_table(capsys)
+    assert {name: _manifest(release, name) for name in _WORKSPACE} == before
+    assert "[^hand]" not in out
+
+
+def test_an_automated_bump_comes_down_to_the_hand_raise_under_it(
+    release: Path,
+) -> None:
+    """A version raised by hand, then raised further by `--apply`, returns to the hand's."""
+    _edit(release, _COMMON, 'version = "2.0.0"', 'version = "2.0.5"')
+    _commit(release, "build: take common to 2.0.5")
+    _commit_feature(release)
+    _apply_and_commit(release)
+    assert 'version = "2.1.0"' in _manifest(release, _COMMON)
+    (release / _FEATURE).unlink()
+    _commit(release, "revert: drop the feature")
+    _apply()
+    assert 'version = "2.0.5"' in _manifest(release, _COMMON)
+    assert '"overture-schema-common>=2.0.5"' in _manifest(release, _THEME)
+
+
+def test_an_uncommitted_raise_over_an_automated_version_stays(release: Path) -> None:
+    _apply_and_commit(release)
+    _edit(release, _COMMON, 'version = "2.0.1"', 'version = "2.0.7"')
+    _apply()
+    assert 'version = "2.0.7"' in _manifest(release, _COMMON)
+
+
+def test_a_floor_removed_after_an_automated_bump_stays_removed(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _apply_and_commit(release)
+    _edit(release, _THEME, _BASE_FLOOR, f'"{_COMMON}"')
+    _commit(release, "fix: theme needs no common floor")
+    out = _apply_table(capsys)
+    theme = _manifest(release, _THEME)
+    assert f'"{_COMMON}",' in theme
+    assert f"{_COMMON} floor" in _table_row(out, _THEME)
+
+
+def test_a_version_held_at_its_release_does_not_cascade(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A package that is not released gives its dependents nothing to take."""
+    _apply_and_commit(release)
+    _edit(release, _COMMON, 'version = "2.0.1"', 'version = "2.0.0"')
+    _commit(release, "fix: hold common back")
+    out = _apply_table(capsys)
+    theme = _manifest(release, _THEME)
+    assert 'version = "2.0.0"' in theme
+    assert _OLD_FLOOR in theme
+    assert _table_row(out, _COMMON).split("|")[2].strip() == "-"
+    assert _table_row(out, _THEME).split("|")[2].strip() == "-"
+    assert _table_row(out, "overture-schema").split("|")[2].strip() == "-"
+
+
+def test_a_version_set_below_the_inferred_one_cascades_the_step_it_takes(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A minor bump reset to a patch gives its dependents a patch."""
+    _commit_feature(release)
+    _apply_and_commit(release)
+    _edit(release, _COMMON, 'version = "2.1.0"', 'version = "2.0.1"')
+    _commit(release, "build: ship it as a patch")
+    out = _apply_table(capsys)
+    theme = _manifest(release, _THEME)
+    assert 'version = "2.0.1"' in theme
+    assert _BASE_FLOOR in theme
+    assert _table_row(out, _COMMON).split("|")[2].strip() == "patch"
+
+
+def test_a_version_raised_by_hand_still_follows_its_fragments(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A raise is a lower limit: a later `breaking` fragment still takes the major."""
+    _apply_and_commit(release)
+    _edit(release, _COMMON, 'version = "2.0.1"', 'version = "2.1.0"')
+    _commit(release, "build: ship common as a minor")
+    (release / f"packages/{_COMMON}/changelog.d/3.breaking.md").write_text("x\n")
+    _commit(release, "feat!: break something")
+    out = _apply_table(capsys)
+    assert 'version = "3.0.0"' in _manifest(release, _COMMON)
+    assert "Overrides" not in out
+
+
+def test_a_hold_below_what_the_fragments_call_for_says_so(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _apply_and_commit(release)
+    _edit(release, _COMMON, 'version = "2.0.1"', 'version = "2.0.0"')
+    _commit(release, "fix: hold common back")
+    out = _apply_table(capsys)
+    assert "version (inferred 2.0.1)" in _table_row(out, _COMMON)
+
+
+def test_a_held_package_keeps_its_floors(release: Path) -> None:
+    """A package that is not released does not take its dependencies' new floors."""
+    _apply_and_commit(release)
+    _edit(release, _THEME, 'version = "2.0.1"', 'version = "2.0.0"')
+    _commit(release, "fix: hold the theme back")
+    (release / f"packages/{_COMMON}/changelog.d/2.feature.md").write_text("x\n")
+    _commit(release, "feat: add a feature")
+    _apply()
+    theme = _manifest(release, _THEME)
+    assert 'version = "2.0.0"' in theme
+    assert _OLD_FLOOR in theme
+
+
+def test_undoing_a_hold_hands_the_line_back(release: Path) -> None:
+    """Restoring the automated value leaves the line free to come down again."""
+    _apply_and_commit(release)
+    _edit(release, _COMMON, 'version = "2.0.1"', 'version = "2.0.0"')
+    _commit(release, "fix: hold common back")
+    _apply_and_commit(release)
+    _edit(release, _COMMON, 'version = "2.0.0"', 'version = "2.0.1"')
+    _commit(release, 'Revert "fix: hold common back"')
+    _apply_and_commit(release)
+    (release / f"packages/{_COMMON}/changelog.d/1.misc.md").unlink()
+    _commit(release, "revert: take the change back")
+    _apply()
+    assert 'version = "2.0.0"' in _manifest(release, _COMMON)
+
+
+def test_a_hand_edit_with_no_automated_commit_is_not_an_override(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _edit(release, _THEME, _OLD_FLOOR, '"overture-schema-common>=1.5.0"')
+    _commit(release, "chore: hand-edit a floor, no trailer")
+    out = _apply_table(capsys)
+    assert _BASE_FLOOR in _manifest(release, _THEME)
+    assert "Overrides" not in out
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        pytest.param(
+            f"docs: explain {_TRAILER}",
+            id="in-subject",
+        ),
+        pytest.param(
+            f"chore: apply\n\n{_TRAILER}\n\nSome prose after it.",
+            id="outside-trailer-block",
+        ),
+    ],
+)
+def test_only_a_trailer_block_line_marks_a_commit_automated(
+    release: Path, message: str
+) -> None:
+    _apply()
+    _commit(release, message)
+    _lower_theme_floor(release)
+    _apply()
+    assert _BASE_FLOOR in _manifest(release, _THEME)
+
+
+def test_a_merged_side_branch_is_not_an_override(
+    release: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A side branch forked before the automated commit still holds the base value."""
+    _git(release, "branch", "side")
+    _apply_and_commit(release)
+    _git(release, "checkout", "-q", "side")
+    side = release / "packages" / _THEME / "pyproject.toml"
+    side.write_text(side.read_text() + "\n[tool.x]\ny = 1\n")
+    # Newer than the automated commit, so a date-ordered walk meets it after.
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2035-01-01T00:00:00")
+    _commit(release, "docs: describe the theme")
+    monkeypatch.delenv("GIT_COMMITTER_DATE")
+    _git(release, "checkout", "-q", "release")
+    _git(release, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+    assert 'version = "2.0.1"' in _manifest(release, _THEME)
+    assert not [r for r in iv.collect("HEAD", "base") if r.overrides]
+
+
+def test_a_floor_listed_twice_is_one_line_for_detection_and_write(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Resetting only the second occurrence is still a reset of the floor."""
+    path = release / "packages" / _THEME / "pyproject.toml"
+    path.write_text(
+        path.read_text() + f"[project.optional-dependencies]\nx = [{_OLD_FLOOR}]\n"
+    )
+    _commit(release, "build: also an extra")
+    _apply_and_commit(release)
+    text = path.read_text()
+    assert text.count(_BASE_FLOOR) == 2
+    head, _, tail = text.rpartition(_BASE_FLOOR)
+    path.write_text(head + _OLD_FLOOR + tail)
+    _commit(release, "fix: keep the extra's floor")
+    out = _apply_table(capsys)
+    assert "overture-schema-common floor" in _table_row(out, _THEME)
+    assert path.read_text().count(_BASE_FLOOR) == 1
+
+
+def test_a_reformatted_line_is_not_an_override(
+    release: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A line the write's pattern no longer matches is one it cannot read."""
+    _apply_and_commit(release)
+    _edit(release, _THEME, _BASE_FLOOR, '"overture-schema-common >= 2.0.1"')
+    _commit(release, "style: space the specifier")
+    assert not [r for r in iv.collect("HEAD", "base") if r.overrides]
 
 
 @pytest.mark.parametrize(
@@ -495,31 +840,140 @@ _OLD_FLOOR = '"overture-schema-common>=2.0.0"'
     ],
 )
 def test_apply_fails_on_a_line_it_cannot_write(
-    workspace: Workspace, old: str, new: str, message: str
+    release: Path, old: str, new: str, message: str
 ) -> None:
     """Skipping it would leave the table claiming a write that did not happen."""
-    root = workspace(["overture-schema-common/changelog.d/1.misc.md"])
-    _edit(root, _THEME, old, new)
-    _commit(root, "style: another form")
+    _edit(release, _THEME, old, new)
+    _commit(release, "style: another form")
     with pytest.raises(SystemExit, match=message):
-        iv.main(["--apply"])
+        _apply()
     # Nothing is written, the packages ahead of the failing one included.
-    assert 'version = "2.0.0"' in _manifest(root, "overture-schema-common")
+    assert 'version = "2.0.0"' in _manifest(release, "overture-schema-common")
 
 
-def _shallow_clone(
-    root: Path, monkeypatch: pytest.MonkeyPatch, filler: int = 0
-) -> Path:
-    """A depth-1 clone of `root`, the shape of `actions/checkout`'s default.
+def test_the_base_is_the_nearest_of_main_and_vnext(release: Path) -> None:
+    _git(release, "update-ref", "refs/remotes/origin/main", "base")
+    assert iv.infer_base("HEAD") == "origin/main"
+    # vnext sits on the branch's own commits, so it is nearer than main.
+    _git(release, "update-ref", "refs/remotes/origin/vnext", "HEAD")
+    assert iv.infer_base("HEAD") == "origin/vnext"
 
-    The release tags sit behind the clone's one commit, `filler` further back.
+
+def test_the_base_follows_github_base_ref(
+    release: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _git(release, "update-ref", "refs/remotes/origin/vnext", "base")
+    monkeypatch.setenv("GITHUB_BASE_REF", "vnext")
+    assert iv.infer_base("HEAD") == "origin/vnext"
+
+
+def test_no_base_means_no_override_history(release: Path) -> None:
+    assert iv.infer_base("HEAD") is None
+
+
+@pytest.mark.parametrize(
+    ("argv", "env"),
+    [
+        pytest.param(["--base", "origin/nowhere"], {}, id="missing-base"),
+        pytest.param(
+            ["--base", "origin/nowhere"], {"GITHUB_ACTIONS": "true"}, id="actions"
+        ),
+        pytest.param([], {"GITHUB_ACTIONS": "true"}, id="actions-no-base"),
+    ],
+)
+def test_an_incomplete_history_fails_loudly(
+    release: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    argv: list[str],
+    env: dict[str, str],
+) -> None:
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(SystemExit, match="fetch-depth: 0"):
+        iv.main([*argv, "--apply"])
+
+
+def _shallow_release(
+    release: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    filler: int = 0,
+) -> tuple[Path, str]:
+    """A depth-1 clone of the release branch whose history holds a hand override.
+
+    The clone has no `origin/main`, the shape of an `actions/checkout` with
+    `fetch-depth: 1`. On the upstream the automated commit and the hand edit
+    that reset a floor are each deeper than the clone's one commit.
+
+    Returns the clone and the table `--apply` prints on the upstream, where the
+    history is complete: the answer the clone must reproduce.
     """
+    _git(release, "branch", "-f", "main", "base")
+    _apply_and_commit(release)
+    _lower_theme_floor(release)
+    (release / "NOTES.md").write_text("notes\n")
+    _commit(release, "docs: a later commit")
     for n in range(filler):
-        _git(root, "commit", "-q", "--allow-empty", "-m", f"chore: filler {n}")
-    shallow = root.parent / f"{root.name}-shallow"
-    _git(root, "clone", "-q", "--depth=1", f"file://{root}", str(shallow))
+        _git(release, "commit", "-q", "--allow-empty", "-m", f"chore: filler {n}")
+    capsys.readouterr()
+    assert iv.main(["--base", "main"]) == 0
+    expected = capsys.readouterr().out
+    assert "Overrides" in expected  # the upstream finds the override
+    shallow = release.parent / f"{release.name}-shallow"
+    _git(
+        release,
+        *("clone", "-q", "--depth=1", "--branch", "release"),
+        f"file://{release}",
+        str(shallow),
+    )
     monkeypatch.chdir(shallow)
-    return shallow
+    return shallow, expected
+
+
+@pytest.mark.parametrize(
+    ("argv", "filler"),
+    [
+        pytest.param(["--base", "origin/main"], 0, id="given-base"),
+        pytest.param([], 0, id="inferred-base"),
+        pytest.param(
+            ["--base", "origin/main"], iv._FIRST_DEEPENING + 8, id="two-rounds"
+        ),
+    ],
+)
+def test_a_shallow_clone_reads_the_history_the_upstream_reads(
+    release: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    filler: int,
+) -> None:
+    """Deepening yields the upstream's table, overrides and tags included."""
+    shallow, expected = _shallow_release(release, monkeypatch, capsys, filler)
+    capsys.readouterr()
+    assert iv.main([*argv, "--apply"]) == 0
+    assert capsys.readouterr().out == expected
+    assert _OLD_FLOOR in _manifest(shallow, _THEME)
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        pytest.param(["--base", "origin/main"], "shallow clone", id="given"),
+        pytest.param([], "no base ref", id="inferred"),
+    ],
+)
+def test_a_shallow_clone_that_cannot_fetch_fails_loudly(
+    release: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    message: str,
+) -> None:
+    """Missing history is an error, never an empty override list."""
+    shallow, _ = _shallow_release(release, monkeypatch, capsys)
+    _git(shallow, "remote", "remove", "origin")
+    with pytest.raises(SystemExit, match=message):
+        iv.main([*argv, "--apply"])
 
 
 @pytest.mark.parametrize(
@@ -531,22 +985,17 @@ def test_a_shallow_clone_is_deepened_to_the_release_tags(
     capsys: pytest.CaptureFixture[str],
     filler: int,
 ) -> None:
+    """The release tags sit behind a depth-1 clone's one commit."""
     root = workspace(["overture-schema-common/changelog.d/1.feature.md"])
+    _git(root, "branch", "-M", "main")
     assert iv.main([]) == 0
     expected = capsys.readouterr().out
     assert "2.0.0 → 2.1.0" in expected
-    shallow = _shallow_clone(root, monkeypatch, filler)
+    for n in range(filler):
+        _git(root, "commit", "-q", "--allow-empty", "-m", f"chore: filler {n}")
+    shallow = root.parent / f"{root.name}-shallow"
+    _git(root, "clone", "-q", "--depth=1", f"file://{root}", str(shallow))
+    monkeypatch.chdir(shallow)
     assert iv.main(["--apply"]) == 0
     assert capsys.readouterr().out == expected
     assert 'version = "2.1.0"' in _manifest(shallow, "overture-schema-common")
-
-
-def test_a_shallow_clone_that_cannot_fetch_fails_loudly(
-    workspace: Workspace, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Missing history is an error, never a package that reads as unreleased."""
-    root = workspace(["overture-schema-common/changelog.d/1.feature.md"])
-    shallow = _shallow_clone(root, monkeypatch)
-    _git(shallow, "remote", "remove", "origin")
-    with pytest.raises(SystemExit, match="fetch-depth: 0"):
-        iv.main(["--apply"])
